@@ -207,10 +207,10 @@ Calculate the shear production rate in the `model`'s `y` direction:
     YSHEAR = uᵢ′v′∂y(Uᵢ)
 
 where `uᵢ′` is the velocity perturbation in the `i` direction, `v′` is the velocity perturbation in the `y` direction,
-`Uᵢ` is the background velocity in the `i` direction, and `∂y` is the vertical derivative. On a
-`HydrostaticFreeSurfaceModel`, which has no `w`-momentum equation, the method that takes `model`
-sums `i` over `u` and `v` only, so the term with `∂yW` drops out. The method that takes
-`u′, v′, w′, U, V, W` uses the fields it is given.
+`Uᵢ` is the background velocity in the `i` direction, and `∂y` is the derivative in the `y`
+direction. On a `HydrostaticFreeSurfaceModel`, which has no `w`-momentum equation, the method that
+takes `model` sums `i` over `u` and `v` only, so the term with `∂yW` drops out. The method that
+takes `u′, v′, w′, U, V, W` uses the fields it is given.
 
 ```jldoctest
 julia> using Oceananigans, Oceanostics
