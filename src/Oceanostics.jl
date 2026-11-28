@@ -161,6 +161,32 @@ tracer_advection(advection::NamedTuple, tracer_name) = advection[tracer_name]
 tracer_advection(advection, tracer_name) = advection
 #---
 
+#+++ Utils for the velocities of the kinetic energy budgets
+using Oceananigans: HydrostaticFreeSurfaceModel
+using Oceananigans.Fields: ZeroField
+
+"""
+    $(SIGNATURES)
+
+Return `velocities` as `(; u, v, w)`, with `w` replaced by a `ZeroField` when `model` has no
+`w`-momentum equation. A `HydrostaticFreeSurfaceModel` steps `u` and `v` and diagnoses `w` from
+continuity, so its kinetic energy is `½(u² + v²)` and the budgets of that energy, the filtered,
+subfilter and turbulent ones included, have no `w` row. The terms of those budgets take the rows
+they contract from here, so the rule is written once (#330). The isotropic dissipation rate, a flow
+diagnostic, keeps the `w` row on both model types. The diagnosed `w` still transports momentum, and
+the diagnostics keep it wherever it does: in the momentum fluxes and in the `j = 3` column of a
+contraction over `∂ⱼuᵢ`.
+"""
+prognostic_velocities(model, velocities = model.velocities) = (u = velocities.u, v = velocities.v, w = velocities.w)
+prognostic_velocities(model::HydrostaticFreeSurfaceModel, velocities = model.velocities) =
+    (u = velocities.u, v = velocities.v, w = ZeroField())
+
+# The same choice as a type, for a kernel that takes the velocities themselves from `fields(model)`:
+# `Val(true)` keeps the `w` row and `Val(false)` drops it
+prognostic_w_row(model) = Val(true)
+prognostic_w_row(::HydrostaticFreeSurfaceModel) = Val(false)
+#---
+
 #+++ Utils for free surfaces
 """
     $(SIGNATURES)
@@ -554,7 +580,7 @@ end
 # The single-`KernelFunctionOperation` diagnostics get a custom display; `subfilter_stress_tensor`
 # returns a `NamedTuple` of components, like `StressTensor`/`StrainRateTensor`, so it has none.
 @diagnostic_show FilteredKineticEnergyEquation.FilteredKineticEnergy                "FilteredKineticEnergy"                "kinetic energy of the filtered flow  ½ūᵢūᵢ"
-@diagnostic_show FilteredKineticEnergyEquation.KineticEnergyCrossScaleFlux          "KineticEnergyCrossScaleFlux"          "cross-scale kinetic energy flux  -τᵢⱼS̄ᵢⱼ"
+@diagnostic_show FilteredKineticEnergyEquation.KineticEnergyCrossScaleFlux          "KineticEnergyCrossScaleFlux"          "cross-scale kinetic energy flux  -τᵢⱼ∂ⱼūᵢ"
 @diagnostic_show FilteredKineticEnergyEquation.FilteredKineticEnergyDissipationRate "FilteredKineticEnergyDissipationRate" "filtered kinetic energy dissipation rate  -∂ⱼūᵢ·τ̄ᵢⱼ"
 #---
 
@@ -587,32 +613,32 @@ end
 #---
 
 #+++ AvailablePotentialEnergyEquation
-@diagnostic_show AvailablePotentialEnergyEquation.AvailablePotentialEnergy                "AvailablePotentialEnergy"                "local available potential energy density  ∫[b✶(z̃) - b]dz̃ ≥ 0"
+@diagnostic_show AvailablePotentialEnergyEquation.AvailablePotentialEnergy                      "AvailablePotentialEnergy"                "local available potential energy density  ∫[b✶(z̃) - b]dz̃ ≥ 0"
 @diagnostic_show AvailablePotentialEnergyEquation.AvailablePotentialEnergyDisplacementPotential "AvailablePotentialEnergyDisplacementPotential" "displacement potential  z✶ - z"
-@diagnostic_show AvailablePotentialEnergyEquation.AvailablePotentialEnergyDissipationRate "AvailablePotentialEnergyDissipationRate" "available potential energy dissipation rate  -qᵢ∂ᵢΥ"
-@diagnostic_show AvailablePotentialEnergyEquation.ReferenceBuoyancyAnomaly                "ReferenceBuoyancyAnomaly"                "reference buoyancy anomaly  b - b✶(z)"
-@diagnostic_show AvailablePotentialEnergyEquation.AvailablePotentialToKineticEnergyConversion "AvailablePotentialToKineticEnergyConversion" "available potential to kinetic energy conversion  wbᵣ"
-@diagnostic_show AvailablePotentialEnergyEquation.AvailablePotentialEnergyReferenceTendency "AvailablePotentialEnergyReferenceTendency" "available potential energy reference tendency  ∫∂ₜb✶(z̃)dz̃ from z✶ to z"
+@diagnostic_show AvailablePotentialEnergyEquation.AvailablePotentialEnergyDissipationRate       "AvailablePotentialEnergyDissipationRate" "available potential energy dissipation rate  -qᵢ∂ᵢΥ"
+@diagnostic_show AvailablePotentialEnergyEquation.ReferenceBuoyancyAnomaly                      "ReferenceBuoyancyAnomaly"                "reference buoyancy anomaly  b - b✶(z)"
+@diagnostic_show AvailablePotentialEnergyEquation.AvailablePotentialToKineticEnergyConversion   "AvailablePotentialToKineticEnergyConversion" "available potential to kinetic energy conversion  wbᵣ"
+@diagnostic_show AvailablePotentialEnergyEquation.AvailablePotentialEnergyReferenceTendency     "AvailablePotentialEnergyReferenceTendency" "available potential energy reference tendency  ∫∂ₜb✶(z̃)dz̃ from z✶ to z"
 #---
 
 #+++ FilteredAvailablePotentialEnergyEquation
-@diagnostic_show FilteredAvailablePotentialEnergyEquation.FilteredAvailablePotentialEnergy                "FilteredAvailablePotentialEnergy"                "available potential energy of the filtered buoyancy  eₐ(b̄, z)"
+@diagnostic_show FilteredAvailablePotentialEnergyEquation.FilteredAvailablePotentialEnergy                      "FilteredAvailablePotentialEnergy"                "available potential energy of the filtered buoyancy  eₐ(b̄, z)"
 @diagnostic_show FilteredAvailablePotentialEnergyEquation.FilteredAvailablePotentialEnergyDisplacementPotential "FilteredAvailablePotentialEnergyDisplacementPotential" "displacement potential of the filtered buoyancy  z✶(b̄) - z"
-@diagnostic_show FilteredAvailablePotentialEnergyEquation.FilteredAvailablePotentialEnergyDissipationRate "FilteredAvailablePotentialEnergyDissipationRate" "available potential energy dissipation rate of the filtered buoyancy  -q̄ᵢ∂ᵢΥˡ"
-@diagnostic_show FilteredAvailablePotentialEnergyEquation.AvailablePotentialEnergyCrossScaleFlux            "AvailablePotentialEnergyCrossScaleFlux"            "cross-scale available potential energy flux  -τ(uᵢ, b)∂ᵢΥˡ"
-@diagnostic_show FilteredAvailablePotentialEnergyEquation.FilteredAvailablePotentialToKineticEnergyConversion "FilteredAvailablePotentialToKineticEnergyConversion" "filtered APE to filtered KE conversion  w̄ b̄ᵣ"
-@diagnostic_show FilteredAvailablePotentialEnergyEquation.FilteredAvailablePotentialEnergyReferenceTendency "FilteredAvailablePotentialEnergyReferenceTendency" "available potential energy reference tendency of the filtered buoyancy  ∫∂ₜb✶(z̃)dz̃ from z✶(b̄) to z"
+@diagnostic_show FilteredAvailablePotentialEnergyEquation.FilteredAvailablePotentialEnergyDissipationRate       "FilteredAvailablePotentialEnergyDissipationRate" "available potential energy dissipation rate of the filtered buoyancy  -q̄ᵢ∂ᵢΥˡ"
+@diagnostic_show FilteredAvailablePotentialEnergyEquation.AvailablePotentialEnergyCrossScaleFlux                "AvailablePotentialEnergyCrossScaleFlux"            "cross-scale available potential energy flux  -τ(uᵢ, b)∂ᵢΥˡ"
+@diagnostic_show FilteredAvailablePotentialEnergyEquation.FilteredAvailablePotentialToKineticEnergyConversion   "FilteredAvailablePotentialToKineticEnergyConversion" "filtered APE to filtered KE conversion  w̄ b̄ᵣ"
+@diagnostic_show FilteredAvailablePotentialEnergyEquation.FilteredAvailablePotentialEnergyReferenceTendency     "FilteredAvailablePotentialEnergyReferenceTendency" "available potential energy reference tendency of the filtered buoyancy  ∫∂ₜb✶(z̃)dz̃ from z✶(b̄) to z"
 #---
 
 #+++ SubFilterAvailablePotentialEnergyEquation
-@diagnostic_show SubFilterAvailablePotentialEnergyEquation.SubFilterAvailablePotentialEnergy                "SubFilterAvailablePotentialEnergy"                "subfilter available potential energy  filter(eₐ) - eₐˡ"
-@diagnostic_show SubFilterAvailablePotentialEnergyEquation.SubFilterAvailablePotentialEnergyDissipationRate "SubFilterAvailablePotentialEnergyDissipationRate" "subfilter available potential energy dissipation rate  filter(εₐ) - εₐˡ"
+@diagnostic_show SubFilterAvailablePotentialEnergyEquation.SubFilterAvailablePotentialEnergy                    "SubFilterAvailablePotentialEnergy"                "subfilter available potential energy  filter(eₐ) - eₐˡ"
+@diagnostic_show SubFilterAvailablePotentialEnergyEquation.SubFilterAvailablePotentialEnergyDissipationRate     "SubFilterAvailablePotentialEnergyDissipationRate" "subfilter available potential energy dissipation rate  filter(εₐ) - εₐˡ"
 @diagnostic_show SubFilterAvailablePotentialEnergyEquation.SubFilterAvailablePotentialToKineticEnergyConversion "SubFilterAvailablePotentialToKineticEnergyConversion" "subfilter APE to KE conversion  filter(wbᵣ) - w̄ b̄ᵣ"
-@diagnostic_show SubFilterAvailablePotentialEnergyEquation.SubFilterAvailablePotentialEnergyReferenceTendency "SubFilterAvailablePotentialEnergyReferenceTendency" "subfilter available potential energy reference tendency  filter(R) - Rˡ"
+@diagnostic_show SubFilterAvailablePotentialEnergyEquation.SubFilterAvailablePotentialEnergyReferenceTendency   "SubFilterAvailablePotentialEnergyReferenceTendency" "subfilter available potential energy reference tendency  filter(R) - Rˡ"
 #---
 
 #+++ FlowDiagnostics
-@diagnostic_show FlowDiagnostics.GradientRichardsonNumber                   "GradientRichardsonNumber"                   "Richardson number  (∂b/∂z) / |∂u⃗ₕ/∂z|²"
+@diagnostic_show FlowDiagnostics.GradientRichardsonNumber           "GradientRichardsonNumber"           "Richardson number  (∂b/∂z) / |∂u⃗ₕ/∂z|²"
 @diagnostic_show FlowDiagnostics.RossbyNumber                       "RossbyNumber"                       "Rossby number  ωᶻ/f"
 @diagnostic_show FlowDiagnostics.ErtelPotentialVorticity            "ErtelPotentialVorticity"            "Ertel potential vorticity  ω⃗ₜₒₜ · ∇b"
 @diagnostic_show FlowDiagnostics.ThermalWindPotentialVorticity      "ThermalWindPotentialVorticity"      "Ertel PV, thermal-wind form  (f + ωᶻ)∂b/∂z - f((∂U/∂z)² + (∂V/∂z)²)"

@@ -87,10 +87,58 @@ reducing further to ``2\nu\,\bar S_{ij}\bar S_{ij}`` for a constant-viscosity cl
 
 These diagnostics take a `filter` argument: any callable mapping a field to its low-pass-filtered
 counterpart, typically a [`GaussianFilter`](@ref) or [`BoxFilter`](@ref). The directions the
-filter acts in (set inside `filter`) are independent of how each diagnostic contracts: the stress tensor
-and cross-scale flux take a `dims` argument selecting the directions they contract over — so you can
-filter horizontally yet contract the full 3D tensor — while the filtered dissipation always forms
-the full viscous contraction.
+filter acts in (set inside `filter`) are independent of how each diagnostic contracts, so you can
+filter horizontally and still contract the full 3D tensor. The cross-scale flux and the filtered
+dissipation are budget terms and always sum every term of the model's budget. The stress tensor takes
+a `dims` argument that selects its components.
+
+## [Hydrostatic models](@id filtered_ke_hydrostatic)
+
+A `HydrostaticFreeSurfaceModel` steps the momentum equations of ``u`` and ``v`` only and diagnoses ``w``
+from continuity (see the [Kinetic energy equation](@ref)). Filtering those two equations and contracting
+them with ``\bar u`` and ``\bar v`` gives the same budget with ``i = 1, 2`` and ``j = 1, 2, 3`` in every
+sum: the filtered kinetic energy is ``e_k^l = \tfrac{1}{2}(\bar u^2 + \bar v^2)``, the dissipation
+``\varepsilon_k^l = -\partial_j \bar u_i \, \bar\tau_{ij}`` has no ``w`` row, and the cross-scale flux is
+
+```math
+\Pi_k = -\tau^r_{ij} \, \partial_j \bar u_i
+      = -\left(\tau^r_{11} \bar S_{11} + \tau^r_{22} \bar S_{22} + 2 \tau^r_{12} \bar S_{12}\right)
+        - \left(\tau^r_{13} \, \partial_z \bar u + \tau^r_{23} \, \partial_z \bar v\right) ,
+\qquad i = 1, 2 , \quad j = 1, 2, 3 .
+```
+
+The last two terms are the vertical advection of horizontal momentum across scales. They take the
+place of the ``\bar S_{13}`` and ``\bar S_{23}`` terms of the nonhydrostatic flux, whose
+``\partial_x \bar w`` and ``\partial_y \bar w`` parts belong to the ``w`` row.
+[`KineticEnergyCrossScaleFlux`](@ref) computes this form on a hydrostatic model. With a filter that
+acts in the horizontal directions, which commutes with ``\partial_z``, the work of the filtered
+hydrostatic pressure anomaly splits into a transport term and the buoyancy production
+``\bar w \, \bar b``, as on the [Kinetic energy equation](@ref) page. The convenience methods that
+take `σ` filter in all three directions by default, so on a hydrostatic model build a horizontal
+filter, such as `GaussianFilter(; dims = (1, 2), σ)`, and pass the same one to each diagnostic. The
+diagnostics on this page and on the [Subfilter kinetic energy equation](@ref) page all follow this
+convention on a hydrostatic model.
+
+!!! note "Where the vertical terms are multiplied"
+    Every term of ``\Pi_k`` is returned at cell centres, and getting there takes an interpolation and
+    a multiplication. The terms of the symmetric contraction, on both model types, interpolate each
+    factor to the centre and then multiply. The two vertical terms of the hydrostatic flux multiply
+    first, at the points where ``\tau^r_{13}`` and ``\tau^r_{23}`` live, which is where the model forms
+    the vertical flux of ``u`` and ``v``, and then interpolate the product to the centre. With
+    ``\langle \cdot \rangle`` the average over the four points around a centre and ``g`` for
+    ``\partial_z \bar u`` or ``\partial_z \bar v``, the two orders differ by a covariance across one cell,
+
+    ```math
+    \langle \tau^r g \rangle - \langle \tau^r \rangle \langle g \rangle
+        = \big\langle (\tau^r - \langle \tau^r \rangle) (g - \langle g \rangle) \big\rangle ,
+    ```
+
+    which vanishes where both fields are smooth on the grid and grows toward the grid scale. Both
+    orders are second-order accurate, but the hydrostatic flux is not exactly the nonhydrostatic one
+    minus its ``w`` row. The vertical terms multiply first because that order stayed within about 4% of
+    the model's own vertical exchange in
+    [issue #342](https://github.com/tomchor/Oceanostics.jl/issues/342), where a centred form undershot
+    it in under-resolved flow.
 
 ## Example
 

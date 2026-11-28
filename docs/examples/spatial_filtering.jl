@@ -205,7 +205,7 @@ fig_τ
 # Oceanostics packages a [`KineticEnergyCrossScaleFlux`](@ref) which accepts the same `filter` we built
 # above and returns ``\Pi_k``:
 
-Πₖ = KineticEnergyCrossScaleFlux(model, filter; dims=(1, 2))
+Πₖ = KineticEnergyCrossScaleFlux(model, filter)
 
 # We show it next to the filtered kinetic energy ``\tfrac{1}{2}(\bar{u}^2 + \bar{v}^2)``, reusing the
 # filtered velocities ``\bar{u}``, ``\bar{v}`` from the previous section:
