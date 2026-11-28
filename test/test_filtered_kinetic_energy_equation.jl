@@ -79,8 +79,31 @@ function test_cross_scale_ke_flux_matches_manual(model, filt)
     @test FilteredKineticEnergyEquation.CrossScaleFlux === KineticEnergyCrossScaleFlux
     @test FilteredKineticEnergyEquation.CrossScaleFlux(model, filt) isa KineticEnergyCrossScaleFlux
 
-    # invalid `dims` are rejected here too
-    @test_throws ArgumentError KineticEnergyCrossScaleFlux(model, filt; dims=(1, 1))
+    # the flux is a budget term and always sums every term of that budget, so it takes no `dims`
+    @test_throws MethodError KineticEnergyCrossScaleFlux(model, filt; dims=(1, 2))
+    return nothing
+end
+
+# On a grid with a `Flat` direction the terms with a derivative along it vanish, and with no flow along
+# it so do that direction's other terms. The nine-term flux is then the contraction over the two
+# directions the flow lives in, which is how the two-dimensional examples use it.
+function test_cross_scale_ke_flux_on_flat_grids()
+    filt = ψ -> GaussianFilter(ψ; dims=1, σ=0.1)
+    cases = (((Periodic, Periodic, Flat), (1, 2), (:u, :v)),   # topology, directions and velocities of the flow
+             ((Periodic, Flat, Bounded),  (1, 3), (:u, :w)))
+    for (topology, dims, in_plane) in cases
+        grid = RectilinearGrid(arch, size=(8, 8), extent=(1, 1), topology=topology)
+        model = NonhydrostaticModel(grid)
+        set!(model; NamedTuple{in_plane}(((ξ, η) -> randn(), (ξ, η) -> randn()))...)
+
+        ū, v̄, w̄ = map(velocity -> Field(filt(velocity)), values(model.velocities))
+        τ = subfilter_stress_tensor(model, filt; dims)       # two diagonals, then the off-diagonal
+        S̄ = StrainRateTensor(grid, ū, v̄, w̄; dims)
+        Π_in_plane = cpu_interior(-sum(weight * center(τᵢⱼ) * center(S̄ᵢⱼ) for (weight, τᵢⱼ, S̄ᵢⱼ) in zip((1, 1, 2), τ, S̄)))
+
+        @test maximum(abs, Π_in_plane) > 0
+        @test cpu_interior(KineticEnergyCrossScaleFlux(model, filt)) ≈ Π_in_plane
+    end
     return nothing
 end
 
@@ -253,10 +276,6 @@ function test_hydrostatic_cross_scale_ke_flux(model, filt)
     @test maximum(abs, cpu_interior(w)) > 0   # the diagnosed w advects u and v across scales
     @test maximum(abs, Π_vertical) > 0
     @test cpu_interior(KineticEnergyCrossScaleFlux(model, filt)) ≈ Π_horizontal .+ Π_vertical
-
-    # `dims = (1, 2)` keeps the horizontal block alone, and a `dims` without 1 or 2 leaves no row
-    @test cpu_interior(KineticEnergyCrossScaleFlux(model, filt; dims=(1, 2))) ≈ Π_horizontal
-    @test_throws ArgumentError KineticEnergyCrossScaleFlux(model, filt; dims=(3,))
     return nothing
 end
 
@@ -294,6 +313,9 @@ end
 
     @info "    Reusable filter object as `filter`"
     test_reusable_filter_object(model)
+
+    @info "    Cross-scale KE flux on grids with a Flat direction"
+    test_cross_scale_ke_flux_on_flat_grids()
 
     @info "    Filtered kinetic energy eₖˡ = ½ūᵢūᵢ"
     test_filtered_kinetic_energy(model, filt)

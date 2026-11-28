@@ -87,10 +87,10 @@ reducing further to ``2\nu\,\bar S_{ij}\bar S_{ij}`` for a constant-viscosity cl
 
 These diagnostics take a `filter` argument: any callable mapping a field to its low-pass-filtered
 counterpart, typically a [`GaussianFilter`](@ref) or [`BoxFilter`](@ref). The directions the
-filter acts in (set inside `filter`) are independent of how each diagnostic contracts: the stress tensor
-and cross-scale flux take a `dims` argument selecting the directions they contract over — so you can
-filter horizontally yet contract the full 3D tensor — while the filtered dissipation always forms
-the full viscous contraction.
+filter acts in (set inside `filter`) are independent of how each diagnostic contracts, so you can
+filter horizontally and still contract the full 3D tensor. The cross-scale flux and the filtered
+dissipation are budget terms and always sum every term of the model's budget. The stress tensor takes
+a `dims` argument that selects its components.
 
 ## [Hydrostatic models](@id filtered_ke_hydrostatic)
 
@@ -110,12 +110,11 @@ sum: the filtered kinetic energy is ``e_k^l = \tfrac{1}{2}(\bar u^2 + \bar v^2)`
 The last two terms are the vertical advection of horizontal momentum across scales. They take the
 place of the ``\bar S_{13}`` and ``\bar S_{23}`` terms of the nonhydrostatic flux, whose
 ``\partial_x \bar w`` and ``\partial_y \bar w`` parts belong to the ``w`` row.
-[`KineticEnergyCrossScaleFlux`](@ref) computes this form on a hydrostatic model with the default
-`dims`, and the first group alone with `dims = (1, 2)`. With a filter that acts in the horizontal
-directions, which commutes with ``\partial_z``, the work of the filtered hydrostatic pressure anomaly
-splits into a transport term and the buoyancy production ``\bar w \, \bar b``, as on the
-[Kinetic energy equation](@ref) page. The diagnostics on this page and on the
-[Subfilter kinetic energy equation](@ref) page all follow this convention on a hydrostatic model.
+[`KineticEnergyCrossScaleFlux`](@ref) computes this form on a hydrostatic model. With a filter that
+acts in the horizontal directions, which commutes with ``\partial_z``, the work of the filtered
+hydrostatic pressure anomaly splits into a transport term and the buoyancy production
+``\bar w \, \bar b``, as on the [Kinetic energy equation](@ref) page. The diagnostics on this page and
+on the [Subfilter kinetic energy equation](@ref) page all follow this convention on a hydrostatic model.
 
 ## Example
 

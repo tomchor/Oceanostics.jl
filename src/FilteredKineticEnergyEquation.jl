@@ -184,37 +184,34 @@ subfilter_stress_tensor(model; σ, dims = (1, 2, 3), boundary = :shrink, N = not
 
 #+++ Cross-scale kinetic-energy flux
 # Πₖ = -τᵢⱼ∂ⱼūᵢ contracted at cell centers, over the rows i the model has a momentum equation for and
-# the columns j in `dims`. With every row kept, τ's symmetry makes it the strain contraction -τᵢⱼS̄ᵢⱼ: τ
-# and S̄ share keys/ordering (both built with the same `dims`), so we pair them component-by-component and
-# weight the off-diagonals by 2. Each component is interpolated to (Center, Center, Center) before
-# multiplying (via `FlowDiagnostics`' shared `to_center`), matching the offline postprocessing convention.
+# all three directions j. It takes no `dims`: it is a term of the model's kinetic energy budget, and a
+# subset of its terms is not one (#342). With every row kept, τ's symmetry makes it the strain
+# contraction -τᵢⱼS̄ᵢⱼ: τ and S̄ share keys/ordering, so we pair them component-by-component and weight
+# the off-diagonals by 2. Each component is interpolated to (Center, Center, Center) before multiplying
+# (via `FlowDiagnostics`' shared `to_center`), matching the offline postprocessing convention.
 const _CONTRACTION = ((:τ₁₁, :S₁₁, 1), (:τ₂₂, :S₂₂, 1), (:τ₃₃, :S₃₃, 1),
                       (:τ₁₂, :S₁₂, 2), (:τ₁₃, :S₁₃, 2), (:τ₂₃, :S₂₃, 2))
 
 strain_contraction_terms(τ, S̄) =
     Tuple(weight * to_center(τ[kτ]) * to_center(S̄[kS]) for (kτ, kS, weight) in _CONTRACTION if haskey(S̄, kS))
 
-cross_scale_ke_flux_terms(::Val{true}, filter, grid, dims, u, v, w, ū, v̄, w̄) =
-    strain_contraction_terms(subfilter_stress_tensor(filter, grid, u, v, w, ū, v̄, w̄; dims),
-                             StrainRateTensor(grid, ū, v̄, w̄; dims))
+# The nine terms of a model that steps `u`, `v` and `w`
+cross_scale_ke_flux_terms(::Val{true}, filter, grid, u, v, w, ū, v̄, w̄) =
+    strain_contraction_terms(subfilter_stress_tensor(filter, grid, u, v, w, ū, v̄, w̄; dims = (1, 2, 3)),
+                             StrainRateTensor(grid, ū, v̄, w̄))
 
-# A model with no `w` row (see `prognostic_velocities`) keeps the rows i ∈ dims ∩ (1, 2) and the
-# columns j ∈ dims. Its i, j ≤ 2 block is the strain contraction. Its j = 3 column, -τᵢ₃∂zūᵢ, is the
-# vertical advection of horizontal momentum across scales (#342); the S̄ᵢ₃ of the strain contraction
-# would also bring in ∂ᵢw̄, from the `w` row. Each τᵢ₃∂zūᵢ is formed at τᵢ₃'s edge, where the model
-# forms the vertical flux of uᵢ, and the product is interpolated to (Center, Center, Center). τ₃₃
-# belongs to the `w` row alone, so it is never filtered.
-function cross_scale_ke_flux_terms(::Val{false}, filter, grid, dims, u, v, w, ū, v̄, w̄)
-    rows = Tuple(d for d in dims if d != 3)
-    isempty(rows) && throw(ArgumentError("On a model without a `w`-momentum equation, such as a `HydrostaticFreeSurfaceModel`, \
-                                          the cross-scale flux contracts the rows of `u` and `v` only, so `dims` \
-                                          must include 1 or 2; got dims = $dims"))
-    τ = subfilter_stress_tensor(filter, grid, u, v, w, ū, v̄, w̄; dims, without = (:τ₃₃,))
-    terms = strain_contraction_terms(τ, StrainRateTensor(grid, ū, v̄, w̄; dims = rows))
-    3 in dims || return terms
-    1 in rows && (terms = (terms..., to_center(τ.τ₁₃ * KernelFunctionOperation{Face, Center, Face}(∂zᶠᶜᶠ, grid, ū))))
-    2 in rows && (terms = (terms..., to_center(τ.τ₂₃ * KernelFunctionOperation{Center, Face, Face}(∂zᶜᶠᶠ, grid, v̄))))
-    return terms
+# A model with no `w` row (see `prognostic_velocities`) keeps the six terms of the `u` and `v` rows.
+# Their i, j ≤ 2 block is the strain contraction. Their j = 3 column, -τᵢ₃∂zūᵢ, is the vertical
+# advection of horizontal momentum across scales (#342); the S̄ᵢ₃ of the strain contraction would also
+# bring in ∂ᵢw̄, from the `w` row. Each τᵢ₃∂zūᵢ is formed at τᵢ₃'s edge, where the model forms the
+# vertical flux of uᵢ, and the product is interpolated to (Center, Center, Center). τ₃₃ belongs to the
+# `w` row alone, so it is never filtered.
+function cross_scale_ke_flux_terms(::Val{false}, filter, grid, u, v, w, ū, v̄, w̄)
+    τ = subfilter_stress_tensor(filter, grid, u, v, w, ū, v̄, w̄; dims = (1, 2, 3), without = (:τ₃₃,))
+    ∂zū = KernelFunctionOperation{Face, Center, Face}(∂zᶠᶜᶠ, grid, ū)
+    ∂zv̄ = KernelFunctionOperation{Center, Face, Face}(∂zᶜᶠᶠ, grid, v̄)
+    return (strain_contraction_terms(τ, StrainRateTensor(grid, ū, v̄, w̄; dims = (1, 2)))...,
+            to_center(τ.τ₁₃ * ∂zū), to_center(τ.τ₂₃ * ∂zv̄))
 end
 
 # Expose the flux as a single `KernelFunctionOperation` so it displays like the other diagnostics (via
@@ -270,16 +267,17 @@ KineticEnergyCrossScaleFlux KernelFunctionOperation at (Center, Center, Center)
 The returned object is a lazy operation over internally materialized filtered `Field`s, so it is
 ready for `Field`, `Integral`, and `OutputWriter`s and recomputes as the simulation evolves.
 
-`dims` selects which directions enter the tensors (only their `i,j` components are summed, and only
-the velocities they use are filtered): the default `dims = (1, 2, 3)` gives the full 3D flux, while
-`dims = (1, 3)` gives the 2D `x`–`z` flux `Πₖ = -(τ₁₁S̄₁₁ + τ₃₃S̄₃₃ + 2τ₁₃S̄₁₃)`. The filter's own
-directions are set independently inside `filter`, so you can filter horizontally yet contract the
-full tensor.
+The flux takes no `dims`. It is a term of the model's kinetic energy budget, so it always sums every
+term of that budget, and a subset of them is not a budget term (#342). The directions the filter acts
+in are set inside `filter`, so you can filter horizontally and still contract the full tensor. On a
+grid with a `Flat` direction, the terms with a derivative along it vanish on their own. For a partial
+contraction, pair the components of [`subfilter_stress_tensor`](@ref) and [`StrainRateTensor`](@ref),
+which both take `dims`.
 
 On a `HydrostaticFreeSurfaceModel` the filtered kinetic energy is `½(ū² + v̄²)`: the model steps `u`
 and `v` and diagnoses `w`, which has no momentum equation but still advects `u` and `v`. The flux is
-then `Πₖ = -τᵢⱼ ∂ⱼūᵢ`, summed over the rows `i` in `dims` other than 3 and the columns `j` in `dims`, so
-the default `dims = (1, 2, 3)` gives
+then `Πₖ = -τᵢⱼ ∂ⱼūᵢ` with `i` over `u` and `v` and `j` over all three directions, six terms in place of
+nine:
 
 ```
     Πₖ = -(τ₁₁S̄₁₁ + τ₂₂S̄₂₂ + 2τ₁₂S̄₁₂) - (τ₁₃ ∂zū + τ₂₃ ∂zv̄)
@@ -289,8 +287,6 @@ The second group is the vertical advection of horizontal momentum across scales.
 the `2τ₁₃S̄₁₃ + 2τ₂₃S̄₂₃` of the full flux, whose `∂xw̄` and `∂yw̄` parts, like `τ₃₃S̄₃₃`, belong to the
 `w` row. Each of its products is formed at the edge where `τ₁₃` or `τ₂₃` lives, which is where the model
 computes the vertical flux of `u` or `v`, and then interpolated to `(Center, Center, Center)`.
-`dims = (1, 2)` gives the first group alone, which is not the flux of `½(ū² + v̄²)` (#342), and `dims`
-must include 1 or 2.
 
 The contraction is a second-order discretization that does not depend on the advection scheme, so it
 does not reproduce the model's own discrete advective exchange between the filtered and subfilter
@@ -299,23 +295,23 @@ can be a sizable fraction of the domain integral of `Πₖ`, which is a small di
 and backward transfer (#342).
 
 A convenience method `KineticEnergyCrossScaleFlux(model; σ, dims, boundary, N)` builds the Gaussian
-`filter` for you from a standard deviation `σ` (with `σ = ℓ / (2√(2 ln 2))` for a FWHM `ℓ`).
+`filter` for you from a standard deviation `σ` (with `σ = ℓ / (2√(2 ln 2))` for a FWHM `ℓ`); `dims`
+there selects the directions the Gaussian filter acts in.
 """
-function KineticEnergyCrossScaleFlux(model, filter; dims = (1, 2, 3))
-    FlowDiagnostics.validate_dims(dims)
+function KineticEnergyCrossScaleFlux(model, filter)
     grid = model.grid
     u, v, w = model.velocities
-    ū, v̄, w̄ = filtered_velocities(filter, dims, u, v, w)
+    ū, v̄, w̄ = filtered_velocities(filter, (1, 2, 3), u, v, w)
 
     # Each term pairs a component of the subfilter stress τᵢⱼ with the gradient of the filtered velocity
     # it is contracted with. The components stay at their natural staggered locations until the
     # contraction moves them to cell centers, and the sum is wrapped in a `KernelFunctionOperation`.
-    terms = cross_scale_ke_flux_terms(prognostic_w_row(model), filter, grid, dims, u, v, w, ū, v̄, w̄)
+    terms = cross_scale_ke_flux_terms(prognostic_w_row(model), filter, grid, u, v, w, ū, v̄, w̄)
     return KernelFunctionOperation{Center, Center, Center}(cross_scale_ke_flux_ccc, grid, -sum(terms))
 end
 
 KineticEnergyCrossScaleFlux(model; σ, dims = (1, 2, 3), boundary = :shrink, N = nothing) =
-    KineticEnergyCrossScaleFlux(model, GaussianFilter(; dims, σ, boundary, N); dims)
+    KineticEnergyCrossScaleFlux(model, GaussianFilter(; dims, σ, boundary, N))
 #---
 
 #+++ Filtered-flow kinetic-energy dissipation
@@ -418,7 +414,7 @@ needs a closure whose viscous fluxes are defined. The filtered velocities and th
 materialized as `Field`s internally (and refreshed on recompute), so the returned object is a lazy
 operation ready for `Field`, `Integral`, and `OutputWriter`s and recomputes as the simulation evolves.
 
-Unlike the cross-scale flux and the stress tensor, this diagnostic takes no `dims` argument: it
+Like the cross-scale flux and unlike the stress tensor, this diagnostic takes no `dims` argument: it
 contracts every row the model has a momentum equation for, matching
 [`KineticEnergyDissipationRate`](@ref Oceanostics.KineticEnergyEquation.DissipationRate). On a
 `HydrostaticFreeSurfaceModel` that leaves out the `w` row, so `εₖˡ` is the dissipation of `½(ū² + v̄²)`,
