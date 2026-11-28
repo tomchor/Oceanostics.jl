@@ -231,12 +231,14 @@ Return the cross-scale (scale-to-scale) kinetic-energy flux `Πₖ`, the rate at
 *J. Phys. Oceanogr.*, doi:10.1175/JPO-D-17-0100.1):
 
 ```
-    Πₖ = -τᵢⱼ S̄ᵢⱼ
+    Πₖ = -τᵢⱼ ∂ⱼūᵢ = -τᵢⱼ S̄ᵢⱼ
 ```
 
 where `τᵢⱼ = filter(uᵢuⱼ) - ūᵢūⱼ` is the subfilter-scale stress tensor ([`subfilter_stress_tensor`](@ref))
 and `S̄ᵢⱼ = ½(∂ūᵢ/∂xⱼ + ∂ūⱼ/∂xᵢ)` is the strain rate tensor of the filtered velocity
-([`StrainRateTensor`](@ref) applied to `ūᵢ`). The contraction is evaluated at `(Center, Center,
+([`StrainRateTensor`](@ref) applied to `ūᵢ`). The two forms are equal when `i` and `j` run over the
+same three directions, since `τᵢⱼ` is symmetric. The first is the one that also holds on a hydrostatic
+model (see below), and it is what the display shows. The contraction is evaluated at `(Center, Center,
 Center)`, with off-diagonal components counted twice by symmetry. `Πₖ > 0` is forward (downscale,
 filtered → subfilter) transfer. The result is per unit mass (units `m² s⁻³`); multiply by a reference
 density `ρ₀` for a volumetric power.
@@ -261,7 +263,7 @@ KineticEnergyCrossScaleFlux KernelFunctionOperation at (Center, Center, Center)
 ├── grid: 4×4×4 RectilinearGrid{Float64, Periodic, Periodic, Bounded} on CPU with 3×3×3 halo
 ├── kernel_function: cross_scale_ke_flux_ccc (generic function with 1 method)
 └── arguments: ("UnaryOperation",)
-└── computes: cross-scale kinetic energy flux  -τᵢⱼS̄ᵢⱼ
+└── computes: cross-scale kinetic energy flux  -τᵢⱼ∂ⱼūᵢ
 ```
 
 The returned object is a lazy operation over internally materialized filtered `Field`s, so it is
