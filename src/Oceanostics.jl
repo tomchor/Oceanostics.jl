@@ -40,7 +40,7 @@ export TracerVarianceTendency, TracerVarianceDissipationRate, TracerVarianceDiff
 
 #+++ KineticEnergyEquation exports
 export KineticEnergy, KineticEnergyForcing, KineticEnergyPressureRedistribution, PotentialToKineticEnergyConversion,
-       KineticEnergyDissipationRate, KineticEnergyIsotropicDissipationRate
+       KineticEnergyDissipationRate
 #---
 
 #+++ FilteredKineticEnergyEquation exports
@@ -53,7 +53,6 @@ export SubFilterKineticEnergy, SubFilterKineticEnergyDissipationRate
 
 #+++ TurbulentKineticEnergyEquation exports
 export TurbulentKineticEnergy,
-       TurbulentKineticEnergyIsotropicDissipationRate,
        TurbulentKineticEnergyXShearProductionRate,
        TurbulentKineticEnergyYShearProductionRate,
        TurbulentKineticEnergyZShearProductionRate,
@@ -67,6 +66,7 @@ export DirectionalErtelPotentialVorticity
 export StrainRateTensor, StrainRateTensorModulus
 export VorticityTensor, VorticityTensorModulus
 export Q, QVelocityGradientTensorInvariant
+export KineticEnergyIsotropicDissipationRate
 export StressTensor
 export subfilter_covariance
 export MixedLayerDepth, BuoyancyAnomalyCriterion, DensityAnomalyCriterion
@@ -548,7 +548,6 @@ end
 @diagnostic_show KineticEnergyEquation.KineticEnergyPressureRedistribution   "KineticEnergyPressureRedistribution"   "kinetic energy pressure redistribution  uᵢ∂ᵢp"
 @diagnostic_show KineticEnergyEquation.PotentialToKineticEnergyConversion    "PotentialToKineticEnergyConversion"    "potential to kinetic energy conversion  uᵢbᵢ"
 @diagnostic_show KineticEnergyEquation.KineticEnergyDissipationRate          "KineticEnergyDissipationRate"          "kinetic energy dissipation rate  -∂ⱼuᵢ·τᵢⱼ"
-@diagnostic_show KineticEnergyEquation.KineticEnergyIsotropicDissipationRate "KineticEnergyIsotropicDissipationRate" "isotropic kinetic energy dissipation rate  2νSᵢⱼSᵢⱼ"
 #---
 
 #+++ FilteredKineticEnergyEquation
@@ -621,6 +620,7 @@ end
 @diagnostic_show FlowDiagnostics.StrainRateTensorModulus            "StrainRateTensorModulus"            "strain-rate tensor modulus  √(SᵢⱼSᵢⱼ)"
 @diagnostic_show FlowDiagnostics.VorticityTensorModulus             "VorticityTensorModulus"             "vorticity tensor modulus  √(ΩᵢⱼΩᵢⱼ)"
 @diagnostic_show FlowDiagnostics.QVelocityGradientTensorInvariant   "QVelocityGradientTensorInvariant"   "Q velocity-gradient invariant  ½(ΩᵢⱼΩᵢⱼ - SᵢⱼSᵢⱼ)"
+@diagnostic_show FlowDiagnostics.KineticEnergyIsotropicDissipationRate "KineticEnergyIsotropicDissipationRate" "isotropic kinetic energy dissipation rate  2νSᵢⱼSᵢⱼ"
 @diagnostic_show FlowDiagnostics.StrainRateTensor                   "StrainRateTensor"                   "strain-rate tensor component  ½(∂ⱼuᵢ + ∂ᵢuⱼ)"
 @diagnostic_show FlowDiagnostics.VorticityTensor                    "VorticityTensor"                    "vorticity tensor component  ½(∂ⱼuᵢ - ∂ᵢuⱼ)"
 @diagnostic_show FlowDiagnostics.StressTensor                       "StressTensor"                       "stress tensor component  uᵢuⱼ"

@@ -164,7 +164,12 @@ the conversion and the forcing with a plus sign.
 | Forcing work | ``u_i F_{u_i}``, ``i = 1, 2, 3`` | same, with ``i = 1, 2`` | [`KineticEnergyForcing`](@ref Oceanostics.KineticEnergyEquation.KineticEnergyForcing) |
 | Viscous work | ``u_i \partial_j \tau_{ij}`` | same, with ``i = 1, 2`` | [`KineticEnergyStress`](@ref Oceanostics.KineticEnergyEquation.KineticEnergyStress) |
 | Dissipation rate | ``\varepsilon_k = -\tau_{ij} \partial_j u_i`` | ``\varepsilon_k = -(\tau_{1j} \partial_j u + \tau_{2j} \partial_j v)`` | [`KineticEnergyDissipationRate`](@ref Oceanostics.KineticEnergyEquation.DissipationRate) |
-| Isotropic dissipation rate | ``2 \nu S_{ij} S_{ij}``, equal to ``\varepsilon_k`` for a constant viscosity | ``2 \nu S_{ij} S_{ij}``, which keeps the ``w`` row and so is not the dissipation of this budget | [`KineticEnergyIsotropicDissipationRate`](@ref Oceanostics.KineticEnergyEquation.KineticEnergyIsotropicDissipationRate) |
+
+The isotropic dissipation rate ``2 \nu S_{ij} S_{ij}`` equals ``\varepsilon_k`` in the continuum for a
+constant viscosity on a nonhydrostatic model. It is discretized apart from ``\varepsilon_k`` and keeps
+the ``w`` row on a hydrostatic model, so it does not in general close this budget. `FlowDiagnostics`
+computes it as
+[`KineticEnergyIsotropicDissipationRate`](@ref Oceanostics.FlowDiagnostics.KineticEnergyIsotropicDissipationRate).
 
 `using Oceanostics` brings in `KineticEnergyAdvection`, `KineticEnergyForcing`, etc.
 At the same time, `using Oceanostics.KineticEnergyEquation` brings in the short aliases:
@@ -187,12 +192,12 @@ KineticEnergy KernelFunctionOperation at (Center, Center, Center)
 └── arguments: ("Field", "Field", "Field")
 └── computes: kinetic energy  ½uᵢuᵢ
 
-julia> εₖ = KineticEnergyEquation.KineticEnergyIsotropicDissipationRate(model)
-KineticEnergyIsotropicDissipationRate KernelFunctionOperation at (Center, Center, Center)
+julia> εₖ = KineticEnergyEquation.DissipationRate(model)
+KineticEnergyDissipationRate KernelFunctionOperation at (Center, Center, Center)
 ├── grid: 4×4×4 RectilinearGrid{Float64, Periodic, Periodic, Bounded} on CPU with 3×3×3 halo
-├── kernel_function: isotropic_viscous_dissipation_rate_ccc (generic function with 1 method)
-└── arguments: ("Field", "Field", "Field", "NamedTuple")
-└── computes: isotropic kinetic energy dissipation rate  2νSᵢⱼSᵢⱼ
+├── kernel_function: viscous_dissipation_rate_ccc (generic function with 1 method)
+└── arguments: ("Nothing", "NamedTuple", "NamedTuple")
+└── computes: kinetic energy dissipation rate  -∂ⱼuᵢ·τᵢⱼ
 
 julia> wb = KineticEnergyEquation.PotentialEnergyConversion(model)
 PotentialToKineticEnergyConversion KernelFunctionOperation at (Center, Center, Center)
@@ -213,5 +218,4 @@ Oceanostics.KineticEnergyEquation.KineticEnergyForcing
 Oceanostics.KineticEnergyEquation.KineticEnergyPressureRedistribution
 Oceanostics.KineticEnergyEquation.PotentialEnergyConversion
 Oceanostics.KineticEnergyEquation.DissipationRate
-Oceanostics.KineticEnergyEquation.KineticEnergyIsotropicDissipationRate
 ```

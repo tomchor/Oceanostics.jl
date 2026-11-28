@@ -22,9 +22,12 @@ P = -u_i' u_j' \partial_j U_i
 ```
 
 The module provides both directional components (``P_x``, ``P_y``, ``P_z``) and
-the total shear production. It also provides an isotropic dissipation rate
-diagnostic that computes ``\varepsilon_k' = 2\nu S'_{ij} S'_{ij}`` using the
-perturbation strain rate tensor.
+the total shear production. The dissipation term of the TKE budget is
+[`KineticEnergyEquation.DissipationRate`](@ref Oceanostics.KineticEnergyEquation.DissipationRate)
+with the means passed as `U`, `V` and `W`. The isotropic dissipation rate
+``2\nu S'_{ij} S'_{ij}``, which does not in general close this budget, is a flow diagnostic,
+[`KineticEnergyIsotropicDissipationRate`](@ref Oceanostics.FlowDiagnostics.KineticEnergyIsotropicDissipationRate),
+and takes the same `U`, `V` and `W`.
 
 All diagnostics are computed at `(Center, Center, Center)`.
 
@@ -56,12 +59,6 @@ TurbulentKineticEnergyShearProductionRate KernelFunctionOperation at (Center, Ce
 
 ```@docs
 Oceanostics.TurbulentKineticEnergyEquation.TurbulentKineticEnergy
-```
-
-## Isotropic dissipation rate
-
-```@docs
-Oceanostics.TurbulentKineticEnergyEquation.TurbulentKineticEnergyIsotropicDissipationRate
 ```
 
 ## Shear production rates
