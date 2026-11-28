@@ -274,9 +274,11 @@ ready for `Field`, `Integral`, and `OutputWriter`s and recomputes as the simulat
 The flux takes no `dims`. It is a term of the model's kinetic energy budget, so it always sums every
 term of that budget, and a subset of them is not a budget term (#342). The directions the filter acts
 in are set inside `filter`, so you can filter horizontally and still contract the full tensor. On a
-grid with a `Flat` direction, the terms with a derivative along it vanish on their own. For a partial
-contraction, pair the components of [`subfilter_stress_tensor`](@ref) and [`StrainRateTensor`](@ref),
-which both take `dims`.
+grid with a `Flat` direction, the terms with a derivative along it vanish on their own, and with no
+flow along it so do that direction's other terms, which leaves the contraction over the other two
+directions. Flow along a `Flat` direction, such as `v` in a rotating x-z model, keeps its terms,
+since they are part of the budget. For a partial contraction, pair the components of
+[`subfilter_stress_tensor`](@ref) and [`StrainRateTensor`](@ref), which both take `dims`.
 
 On a `HydrostaticFreeSurfaceModel` the filtered kinetic energy is `½(ū² + v̄²)`: the model steps `u`
 and `v` and diagnoses `w`, which has no momentum equation but still advects `u` and `v`. The flux is
