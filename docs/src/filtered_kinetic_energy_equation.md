@@ -113,8 +113,11 @@ place of the ``\bar S_{13}`` and ``\bar S_{23}`` terms of the nonhydrostatic flu
 [`KineticEnergyCrossScaleFlux`](@ref) computes this form on a hydrostatic model. With a filter that
 acts in the horizontal directions, which commutes with ``\partial_z``, the work of the filtered
 hydrostatic pressure anomaly splits into a transport term and the buoyancy production
-``\bar w \, \bar b``, as on the [Kinetic energy equation](@ref) page. The diagnostics on this page and
-on the [Subfilter kinetic energy equation](@ref) page all follow this convention on a hydrostatic model.
+``\bar w \, \bar b``, as on the [Kinetic energy equation](@ref) page. The convenience methods that
+take `σ` filter in all three directions by default, so on a hydrostatic model build a horizontal
+filter, such as `GaussianFilter(; dims = (1, 2), σ)`, and pass the same one to each diagnostic. The
+diagnostics on this page and on the [Subfilter kinetic energy equation](@ref) page all follow this
+convention on a hydrostatic model.
 
 !!! note "Where the vertical terms are multiplied"
     Every term of ``\Pi_k`` is returned at cell centres, and getting there takes an interpolation and

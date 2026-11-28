@@ -306,7 +306,9 @@ and backward transfer (#342).
 A convenience method `KineticEnergyCrossScaleFlux(model; σ, dims, boundary, N)` builds the Gaussian
 `filter` for you from a standard deviation `σ` (with `σ = ℓ / (2√(2 ln 2))` for a FWHM `ℓ`); `dims`
 there selects the directions the Gaussian filter acts in, all three by default. Before v0.22 it also
-selected the terms of the flux, so that method warns once per session when it is given `dims`.
+selected the terms of the flux, so that method warns once per session when it is given `dims`. On a
+hydrostatic model, pass a horizontal filter such as `GaussianFilter(; dims = (1, 2), σ)` to the
+two-argument method instead, as [Hydrostatic models](@ref filtered_ke_hydrostatic) explains.
 """
 function KineticEnergyCrossScaleFlux(model, filter)
     grid = model.grid
