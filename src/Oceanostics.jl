@@ -172,9 +172,9 @@ Return `velocities` as `(; u, v, w)`, with `w` replaced by a `ZeroField` when `m
 `w`-momentum equation. A `HydrostaticFreeSurfaceModel` steps `u` and `v` and diagnoses `w` from
 continuity, so its kinetic energy is `½(u² + v²)` and the budgets of that energy, the filtered,
 subfilter and turbulent ones included, have no `w` row. The terms of those budgets take the rows
-they contract from here, so the rule is written once (#330). The isotropic dissipation rates are the
-exception: they keep the `w` row on both model types. The diagnosed `w` still transports momentum,
-and the diagnostics keep it wherever it does: in the momentum fluxes and in the `j = 3` column of a
+they contract from here, so the rule is written once (#330). The isotropic dissipation rate, a flow
+diagnostic, keeps the `w` row on both model types. The diagnosed `w` still transports momentum, and
+the diagnostics keep it wherever it does: in the momentum fluxes and in the `j = 3` column of a
 contraction over `∂ⱼuᵢ`.
 """
 prognostic_velocities(model, velocities = model.velocities) = (u = velocities.u, v = velocities.v, w = velocities.w)
