@@ -1,7 +1,6 @@
 using Test
 using Oceananigans: fill_halo_regions!
 using Oceananigans.Fields: ZeroField
-using Oceananigans.TurbulenceClosures: AbstractScalarDiffusivity, ThreeDimensionalFormulation
 
 using Oceanostics
 using Oceanostics.KineticEnergyEquation: KineticEnergyTendency, KineticEnergyAdvection, KineticEnergyStress,
@@ -221,14 +220,14 @@ function test_potential_to_kinetic_energy_conversion(grid; model_type)
 end
 
 """
-`u = (∂u/∂z) z` under a constant viscosity `ν` dissipates `εₖ = ν(∂u/∂z)²` away from the walls, where the
-free-slip condition zeroes the shear on the boundary face. The isotropic form gets exactly that from the
-face shears. The general form `-∂ⱼuᵢτᵢⱼ` weights the two faces of a cell by the spacing between the
-centres either side of them, which a stretched grid makes unequal to the cell height, so its interior
-value is `ν(∂u/∂z)² (Δzᶠₖ + Δzᶠₖ₊₁) / 2Δzᶜₖ`, which is `ν(∂u/∂z)²` again on a regular grid.
+`u = (∂u/∂z) z` under a constant viscosity `ν` dissipates `ν(∂u/∂z)²` away from the walls, where the
+free-slip condition zeroes the shear on the boundary face. `εₖ = -∂ⱼuᵢτᵢⱼ` weights the two faces of a
+cell by the spacing between the centres either side of them, which a stretched grid makes unequal to the
+cell height, so its interior value is `ν(∂u/∂z)² (Δzᶠₖ + Δzᶠₖ₊₁) / 2Δzᶜₖ`, which is `ν(∂u/∂z)²` again on
+a regular grid. The isotropic rate, tested with the flow diagnostics, gets `ν(∂u/∂z)²` on either grid.
 
-A model with no closure has no viscous flux, which the general form's constructor says up front instead of
-failing with a `MethodError` from inside the kernel at the first compute.
+A model with no closure has no viscous flux, which the constructor says up front instead of failing with a
+`MethodError` from inside the kernel at the first compute.
 """
 function test_kinetic_energy_dissipation_rates(grid; model_type)
     ν = 1e-2; dudz = 2
@@ -236,9 +235,7 @@ function test_kinetic_energy_dissipation_rates(grid; model_type)
     set!(model, u=(x, y, z) -> dudz * z)
 
     ε = KineticEnergyEquation.KineticEnergyDissipationRate(model)
-    ε_iso = KineticEnergyEquation.KineticEnergyIsotropicDissipationRate(model)
     @test ε isa KineticEnergyEquation.KineticEnergyDissipationRate
-    @test ε_iso isa KineticEnergyEquation.KineticEnergyIsotropicDissipationRate
 
     zᶜ = Array(znodes(grid, Center()))
     zᶠ = Array(znodes(grid, Face()))
@@ -247,7 +244,6 @@ function test_kinetic_energy_dissipation_rates(grid; model_type)
     k = 2:grid.Nz-1
     face_weights = reshape((Δzᶠ[k .- 1] .+ Δzᶠ[k]) ./ (2 .* Δzᶜ[k]), 1, 1, :)
 
-    @test cpu_interior(ε_iso)[:, :, k] ≈ fill(ν * dudz^2, grid.Nx, grid.Ny, length(k))
     @test cpu_interior(ε)[:, :, k] ≈ ν * dudz^2 .* repeat(face_weights, grid.Nx, grid.Ny, 1)
 
     @test_throws "no closure" KineticEnergyEquation.KineticEnergyDissipationRate(model_type(grid))
@@ -491,7 +487,7 @@ function test_hydrostatic_dissipation_rate_sign(grid)
     @test minimum(cpu_interior(εₖ)) < 0
     @test volume_integral(εₖ) > 0
     @test volume_integral(εₖ) ≈ volume_integral(KineticEnergyStress(isotropic))
-    @test volume_integral(KineticEnergyEquation.KineticEnergyIsotropicDissipationRate(isotropic)) > volume_integral(εₖ)
+    @test volume_integral(IsotropicDissipationRate(isotropic)) > volume_integral(εₖ)
 
     hydrostatic_stress = HydrostaticFreeSurfaceModel(grid; closure=(HorizontalScalarDiffusivity(; ν), VerticalScalarDiffusivity(; ν)))
     set!(hydrostatic_stress, u=sheared)
@@ -502,8 +498,7 @@ function test_hydrostatic_dissipation_rate_sign(grid)
 end
 
 """
-Every closure the other test groups use has to build the closure-dependent terms on either model, and
-the isotropic dissipation rate has to agree between its two signatures.
+Every closure the other test groups use has to build the closure-dependent terms on either model.
 """
 function test_closure_dependent_terms(grid; model_type, closure)
     model = model_type(grid; closure, buoyancy=BuoyancyTracer(), tracers=:b)
@@ -512,25 +507,6 @@ function test_closure_dependent_terms(grid; model_type, closure)
     for term in (KineticEnergyTendency(model), KineticEnergyStress(model),
                  KineticEnergyEquation.KineticEnergyDissipationRate(model))
         @test all(isfinite, cpu_interior(term))
-    end
-
-    if model.closure isa AbstractScalarDiffusivity{<:Any, <:ThreeDimensionalFormulation}
-        # The convenience signature, KineticEnergyIsotropicDissipationRate(model; location)
-        ε_iso1 = KineticEnergyEquation.KineticEnergyIsotropicDissipationRate(model)
-        @test ε_iso1 isa KineticEnergyEquation.KineticEnergyIsotropicDissipationRate
-
-        # The full signature, KineticEnergyIsotropicDissipationRate(u, v, w, closure, closure_fields,
-        # fields(model), clock; location)
-        u, v, w = model.velocities
-        ε_iso2 = KineticEnergyEquation.KineticEnergyIsotropicDissipationRate(u, v, w, model.closure, model.closure_fields,
-                                                                             fields(model), model.clock)
-        @test ε_iso2 isa KineticEnergyEquation.KineticEnergyIsotropicDissipationRate
-        @test cpu_interior(ε_iso1) ≈ cpu_interior(ε_iso2)
-
-        # ... and with the location given explicitly
-        ε_iso3 = KineticEnergyEquation.IsotropicDissipationRate(model; location = (Center, Center, Center))
-        @test ε_iso3 isa KineticEnergyEquation.IsotropicDissipationRate
-        @test cpu_interior(ε_iso3) ≈ cpu_interior(ε_iso1)
     end
 
     return nothing

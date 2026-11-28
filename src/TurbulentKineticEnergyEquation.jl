@@ -3,7 +3,6 @@ using DocStringExtensions
 using DocStringExtensions: MethodSignatures
 
 export TurbulentKineticEnergy
-export IsotropicDissipationRate, TurbulentKineticEnergyIsotropicDissipationRate
 export XShearProductionRate, TurbulentKineticEnergyXShearProductionRate,
        YShearProductionRate, TurbulentKineticEnergyYShearProductionRate,
        ZShearProductionRate, TurbulentKineticEnergyZShearProductionRate,
@@ -14,10 +13,8 @@ using Oceananigans.AbstractOperations
 using Oceananigans.AbstractOperations: KernelFunctionOperation
 using Oceananigans.Grids: Center
 using Oceananigans.Fields: ZeroField
-using Oceananigans: fields
 
 using Oceanostics: validate_location, CustomKFO
-using Oceanostics.KineticEnergyEquation: KineticEnergyIsotropicDissipationRate
 
 # Some useful operators
 @inline ψ²(i, j, k, grid, ψ) = @inbounds ψ[i, j, k]^2
@@ -59,43 +56,6 @@ function TurbulentKineticEnergy(model, u, v, w; U=ZeroField(), V=ZeroField(), W=
 end
 
 TurbulentKineticEnergy(model; kwargs...) = TurbulentKineticEnergy(model, model.velocities...; kwargs...)
-#---
-
-#+++ TurbulentKineticEnergyIsotropicDissipationRate
-"""
-    $(MethodSignatures(; defaults = true))
-
-Calculate the turbulent kinetic energy isotropic dissipation rate, defined as
-
-    εₖ′ = 2 ν S′ᵢⱼS′ᵢⱼ,
-
-where S′ᵢⱼ is the strain rate tensor of the velocity perturbations, for a fluid with an isotropic
-turbulence closure (i.e., a turbulence closure where ν (eddy or not) is the same for all directions).
-
-```jldoctest
-julia> using Oceananigans, Oceanostics
-
-julia> grid = RectilinearGrid(size=(4, 4, 4), extent=(1, 1, 1));
-
-julia> model = NonhydrostaticModel(grid; closure=ScalarDiffusivity(ν=1e-4));
-
-julia> TurbulentKineticEnergyEquation.IsotropicDissipationRate(model)
-KineticEnergyIsotropicDissipationRate KernelFunctionOperation at (Center, Center, Center)
-├── grid: 4×4×4 RectilinearGrid{Float64, Periodic, Periodic, Bounded} on CPU with 3×3×3 halo
-├── kernel_function: isotropic_viscous_dissipation_rate_ccc (generic function with 1 method)
-└── arguments: ("Field", "Field", "Field", "NamedTuple")
-└── computes: isotropic kinetic energy dissipation rate  2νSᵢⱼSᵢⱼ
-```
-"""
-@inline TurbulentKineticEnergyIsotropicDissipationRate(u, v, w, args...; U=ZeroField(), V=ZeroField(), W=ZeroField(), location = (Center, Center, Center)) =
-    KineticEnergyIsotropicDissipationRate((u - U), (v - V), (w - W), args...; location)
-
-@inline function TurbulentKineticEnergyIsotropicDissipationRate(model; U=ZeroField(), V=ZeroField(), W=ZeroField(), kwargs...)
-    u, v, w = model.velocities
-    return TurbulentKineticEnergyIsotropicDissipationRate((u - U), (v - V), (w - W), model.closure, model.closure_fields, fields(model), model.clock; kwargs...)
-end
-
-const IsotropicDissipationRate = TurbulentKineticEnergyIsotropicDissipationRate
 #---
 
 #+++ TurbulentKineticEnergyXShearProductionRate
@@ -329,6 +289,18 @@ function TurbulentKineticEnergyShearProductionRate(model; U=ZeroField(), V=ZeroF
     u, v, w = model.velocities
     return TurbulentKineticEnergyShearProductionRate(u-U, v-V, w-W, U, V, W; kwargs...)
 end
+#---
+
+#+++ Deprecated isotropic dissipation rate
+# `2νS′ᵢⱼS′ᵢⱼ` does not in general close this budget, so it moved to
+# `FlowDiagnostics.IsotropicDissipationRate`, which takes the same `U`, `V` and `W`. These names resolve
+# for one more release and warn when reached by name. They are not exported, since `Oceanostics`
+# deprecates the prefixed name itself and exports the new `IsotropicDissipationRate`, which an export
+# here would clash with.
+import ..FlowDiagnostics
+
+Base.@deprecate_binding TurbulentKineticEnergyIsotropicDissipationRate FlowDiagnostics.IsotropicDissipationRate false
+Base.@deprecate_binding IsotropicDissipationRate FlowDiagnostics.IsotropicDissipationRate false
 #---
 
 end

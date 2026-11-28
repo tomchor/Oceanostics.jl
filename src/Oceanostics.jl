@@ -40,7 +40,7 @@ export TracerVarianceTendency, TracerVarianceDissipationRate, TracerVarianceDiff
 
 #+++ KineticEnergyEquation exports
 export KineticEnergy, KineticEnergyForcing, KineticEnergyPressureRedistribution, PotentialToKineticEnergyConversion,
-       KineticEnergyDissipationRate, KineticEnergyIsotropicDissipationRate
+       KineticEnergyDissipationRate
 #---
 
 #+++ FilteredKineticEnergyEquation exports
@@ -53,7 +53,6 @@ export SubFilterKineticEnergy, SubFilterKineticEnergyDissipationRate
 
 #+++ TurbulentKineticEnergyEquation exports
 export TurbulentKineticEnergy,
-       TurbulentKineticEnergyIsotropicDissipationRate,
        TurbulentKineticEnergyXShearProductionRate,
        TurbulentKineticEnergyYShearProductionRate,
        TurbulentKineticEnergyZShearProductionRate,
@@ -67,6 +66,7 @@ export DirectionalErtelPotentialVorticity
 export StrainRateTensor, StrainRateTensorModulus
 export VorticityTensor, VorticityTensorModulus
 export Q, QVelocityGradientTensorInvariant
+export IsotropicDissipationRate
 export StressTensor
 export subfilter_covariance
 export MixedLayerDepth, BuoyancyAnomalyCriterion, DensityAnomalyCriterion
@@ -338,8 +338,9 @@ using Oceananigans.TurbulenceClosures: νᶜᶜᶜ
 #---
 
 # A module is included after every module it imports from (`using ..X`), which fixes the order below:
-# `KineticEnergyEquation` precedes `PotentialEnergyEquation`, which starts the chain through the
-# background and available potential energy modules; `FlowDiagnostics` and `SpatialFilters` precede
+# `FlowDiagnostics` precedes the two kinetic energy modules, whose deprecated isotropic dissipation rates
+# point to it; `KineticEnergyEquation` precedes `PotentialEnergyEquation`, which starts the chain through
+# the background and available potential energy modules; `FlowDiagnostics` and `SpatialFilters` precede
 # the filtered and subfilter modules; and `SubFilterKineticEnergyEquation` comes after
 # `SubFilterAvailablePotentialEnergyEquation`, whose APE-to-KE conversion it re-exports.
 include("TracerEquation.jl")
@@ -347,12 +348,12 @@ include("UMomentumEquation.jl")
 include("VMomentumEquation.jl")
 include("WMomentumEquation.jl")
 include("TracerVarianceEquation.jl")
+include("FlowDiagnostics.jl")
 include("KineticEnergyEquation.jl")
 include("TurbulentKineticEnergyEquation.jl")
 include("PotentialEnergyEquation.jl")
 include("BackgroundPotentialEnergyEquation.jl")
 include("AvailablePotentialEnergyEquation.jl")
-include("FlowDiagnostics.jl")
 include("SpatialFilters/SpatialFilters.jl")
 include("FilteredKineticEnergyEquation.jl")
 include("FilteredAvailablePotentialEnergyEquation.jl")
@@ -376,6 +377,13 @@ using .ProgressMessengers
 # declared here rather than in `PotentialEnergyEquation` because a binding deprecation is lost when the
 # name is re-exported through another module, so the warning has to be attached where callers see it.
 Base.@deprecate_binding PotentialEnergyDiffusiveBuoyancyFlux PotentialEnergyDiffusiveVerticalBuoyancyFlux
+
+# `2νSᵢⱼSᵢⱼ` does not in general close the kinetic or turbulent kinetic energy budget, so the isotropic
+# dissipation rate moved out of their modules into `FlowDiagnostics`, as one diagnostic that takes the
+# means `U`, `V` and `W` as keywords. The old names resolve for one more release, here and, by their
+# module-qualified names, in `KineticEnergyEquation` and `TurbulentKineticEnergyEquation`.
+Base.@deprecate_binding KineticEnergyIsotropicDissipationRate IsotropicDissipationRate
+Base.@deprecate_binding TurbulentKineticEnergyIsotropicDissipationRate IsotropicDissipationRate
 #---
 
 #+++ Custom `show` for diagnostics
@@ -548,7 +556,6 @@ end
 @diagnostic_show KineticEnergyEquation.KineticEnergyPressureRedistribution   "KineticEnergyPressureRedistribution"   "kinetic energy pressure redistribution  uᵢ∂ᵢp"
 @diagnostic_show KineticEnergyEquation.PotentialToKineticEnergyConversion    "PotentialToKineticEnergyConversion"    "potential to kinetic energy conversion  uᵢbᵢ"
 @diagnostic_show KineticEnergyEquation.KineticEnergyDissipationRate          "KineticEnergyDissipationRate"          "kinetic energy dissipation rate  -∂ⱼuᵢ·τᵢⱼ"
-@diagnostic_show KineticEnergyEquation.KineticEnergyIsotropicDissipationRate "KineticEnergyIsotropicDissipationRate" "isotropic kinetic energy dissipation rate  2νSᵢⱼSᵢⱼ"
 #---
 
 #+++ FilteredKineticEnergyEquation
@@ -621,6 +628,7 @@ end
 @diagnostic_show FlowDiagnostics.StrainRateTensorModulus            "StrainRateTensorModulus"            "strain-rate tensor modulus  √(SᵢⱼSᵢⱼ)"
 @diagnostic_show FlowDiagnostics.VorticityTensorModulus             "VorticityTensorModulus"             "vorticity tensor modulus  √(ΩᵢⱼΩᵢⱼ)"
 @diagnostic_show FlowDiagnostics.QVelocityGradientTensorInvariant   "QVelocityGradientTensorInvariant"   "Q velocity-gradient invariant  ½(ΩᵢⱼΩᵢⱼ - SᵢⱼSᵢⱼ)"
+@diagnostic_show FlowDiagnostics.IsotropicDissipationRate           "IsotropicDissipationRate"           "isotropic kinetic energy dissipation rate  2νSᵢⱼSᵢⱼ"
 @diagnostic_show FlowDiagnostics.StrainRateTensor                   "StrainRateTensor"                   "strain-rate tensor component  ½(∂ⱼuᵢ + ∂ᵢuⱼ)"
 @diagnostic_show FlowDiagnostics.VorticityTensor                    "VorticityTensor"                    "vorticity tensor component  ½(∂ⱼuᵢ - ∂ᵢuⱼ)"
 @diagnostic_show FlowDiagnostics.StressTensor                       "StressTensor"                       "stress tensor component  uᵢuⱼ"

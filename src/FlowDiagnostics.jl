@@ -5,18 +5,22 @@ using DocStringExtensions: MethodSignatures
 export GradientRichardsonNumber, RossbyNumber
 export ErtelPotentialVorticity, ThermalWindPotentialVorticity, DirectionalErtelPotentialVorticity
 export StrainRateTensor, StrainRateTensorModulus, VorticityTensor, VorticityTensorModulus, Q, QVelocityGradientTensorInvariant
+export IsotropicDissipationRate
 export StressTensor
 export subfilter_covariance
 export MixedLayerDepth, BuoyancyAnomalyCriterion, DensityAnomalyCriterion
 export BottomCellValue
 
 using Oceanostics: validate_location,
+                   validate_dissipative_closure,
                    add_background_fields,
                    get_coriolis_frequency_components,
-                   CustomKFO
+                   CustomKFO,
+                   _νᶜᶜᶜ
 
 import Oceananigans # so `Oceananigans.defaults.gravitational_acceleration` resolves in default kwargs/fields below
-using Oceananigans: NonhydrostaticModel, FPlane, BuoyancyTracer, location, Field
+using Oceananigans: NonhydrostaticModel, FPlane, BuoyancyTracer, location, Field, fields
+using Oceananigans.Fields: ZeroField
 using Oceananigans.BuoyancyFormulations: SeawaterBuoyancy, buoyancy_perturbationᶜᶜᶜ
 using Oceananigans.Operators
 using Oceananigans.AbstractOperations
@@ -440,7 +444,8 @@ end
 #+++ Strain rate tensor
 @inline fψ_plus_gφ²(i, j, k, grid, f, ψ, g, φ) = (f(i, j, k, grid, ψ) + g(i, j, k, grid, φ))^2
 
-function strain_rate_tensor_modulus_ccc(i, j, k, grid, u, v, w)
+# SᵢⱼSᵢⱼ, the square of the modulus, which `IsotropicDissipationRate` multiplies by 2ν
+@inline function strain_rate_tensor_modulus_squared_ccc(i, j, k, grid, u, v, w)
     Sˣˣ² = ∂xᶜᶜᶜ(i, j, k, grid, u)^2
     Sʸʸ² = ∂yᶜᶜᶜ(i, j, k, grid, v)^2
     Sᶻᶻ² = ∂zᶜᶜᶜ(i, j, k, grid, w)^2
@@ -449,8 +454,10 @@ function strain_rate_tensor_modulus_ccc(i, j, k, grid, u, v, w)
     Sˣᶻ² = ℑxzᶜᵃᶜ(i, j, k, grid, fψ_plus_gφ², ∂zᶠᶜᶠ, u, ∂xᶠᶜᶠ, w) / 4
     Sʸᶻ² = ℑyzᵃᶜᶜ(i, j, k, grid, fψ_plus_gφ², ∂zᶜᶠᶠ, v, ∂yᶜᶠᶠ, w) / 4
 
-    return √(Sˣˣ² + Sʸʸ² + Sᶻᶻ² + 2 * (Sˣʸ² + Sˣᶻ² + Sʸᶻ²))
+    return Sˣˣ² + Sʸʸ² + Sᶻᶻ² + 2 * (Sˣʸ² + Sˣᶻ² + Sʸᶻ²)
 end
+
+strain_rate_tensor_modulus_ccc(i, j, k, grid, u, v, w) = √(strain_rate_tensor_modulus_squared_ccc(i, j, k, grid, u, v, w))
 
 const StrainRateTensorModulus = CustomKFO{<:typeof(strain_rate_tensor_modulus_ccc)}
 
@@ -724,6 +731,67 @@ end
 end
 
 const QVelocityGradientTensorInvariant = CustomKFO{<:typeof(Q_velocity_gradient_tensor_invariant_ccc)}
+#---
+
+#+++ Isotropic dissipation rate
+@inline function isotropic_viscous_dissipation_rate_ccc(i, j, k, grid, u, v, w, p)
+    ν = _νᶜᶜᶜ(i, j, k, grid, p.closure, p.closure_fields, p.clock, p.model_fields)
+    return 2ν * strain_rate_tensor_modulus_squared_ccc(i, j, k, grid, u, v, w)
+end
+
+const IsotropicDissipationRate = CustomKFO{<:typeof(isotropic_viscous_dissipation_rate_ccc)}
+
+"""
+    $(MethodSignatures(; defaults = true))
+
+Calculate the isotropic kinetic energy dissipation rate
+
+    ε = 2ν SᵢⱼSᵢⱼ,
+
+where `Sᵢⱼ` is the strain rate tensor and `ν` is the viscosity, molecular or eddy, of an isotropic
+turbulence closure, one whose `ν` is the same in every direction. Other closures throw an error.
+
+`ε` does not in general close the kinetic energy budget, whose dissipation term is
+[`KineticEnergyEquation.DissipationRate`](@ref Oceanostics.KineticEnergyEquation.DissipationRate).
+For a viscous flux `τᵢⱼ = -2νSᵢⱼ` on a `NonhydrostaticModel` the two are the same quantity, but they
+are discretized differently, so they differ on a stretched grid or where `ν` varies in space. On a
+`HydrostaticFreeSurfaceModel`, which has no `w`-momentum equation, `ε` still includes the dissipation
+of `½w²`, which the budget of `½(u² + v²)` does not carry.
+
+`U`, `V` and `W` are means removed from the velocities before `Sᵢⱼ` is computed, which gives the
+isotropic dissipation rate of the turbulent kinetic energy, `2νS′ᵢⱼS′ᵢⱼ`. Can also be called as
+`IsotropicDissipationRate(u, v, w, closure, closure_fields, model_fields, clock; U, V, W, location)`
+to build it from individual fields. See also [`StrainRateTensorModulus`](@ref) for `√(SᵢⱼSᵢⱼ)`.
+
+```jldoctest
+julia> using Oceananigans, Oceanostics
+
+julia> grid = RectilinearGrid(size=(4, 4, 4), extent=(1, 1, 1));
+
+julia> model = NonhydrostaticModel(grid; closure=ScalarDiffusivity(ν=1e-4));
+
+julia> ε = IsotropicDissipationRate(model)
+IsotropicDissipationRate KernelFunctionOperation at (Center, Center, Center)
+├── grid: 4×4×4 RectilinearGrid{Float64, Periodic, Periodic, Bounded} on CPU with 3×3×3 halo
+├── kernel_function: isotropic_viscous_dissipation_rate_ccc (generic function with 1 method)
+└── arguments: ("Field", "Field", "Field", "NamedTuple")
+└── computes: isotropic kinetic energy dissipation rate  2νSᵢⱼSᵢⱼ
+```
+"""
+function IsotropicDissipationRate(model; U=ZeroField(), V=ZeroField(), W=ZeroField(), location = (Center, Center, Center))
+    u, v, w = model.velocities
+    return IsotropicDissipationRate(u, v, w, model.closure, model.closure_fields, fields(model), model.clock; U, V, W, location)
+end
+
+function IsotropicDissipationRate(u, v, w, closure, closure_fields, model_fields, clock;
+                                  U=ZeroField(), V=ZeroField(), W=ZeroField(), location = (Center, Center, Center))
+    validate_location(location, "IsotropicDissipationRate")
+    validate_dissipative_closure(closure)
+
+    parameters = (; closure, closure_fields, clock, model_fields)
+    return KernelFunctionOperation{Center, Center, Center}(isotropic_viscous_dissipation_rate_ccc, u.grid,
+                                                           u - U, v - V, w - W, parameters)
+end
 #---
 
 #+++ Stress tensor

@@ -1,40 +1,20 @@
 using Test
-using CUDA: has_cuda_gpu, @allowscalar
+using CUDA: @allowscalar
 
 using Oceananigans
 using Oceananigans.Fields: location
+using Oceananigans.TurbulenceClosures: AbstractScalarDiffusivity, ThreeDimensionalFormulation
 
 using Oceanostics
 using Oceanostics: perturbation_fields
 
-#+++ Default grids
-arch = has_cuda_gpu() ? GPU() : CPU()
-
-N = 6
-regular_grid = RectilinearGrid(arch, size=(N, N, N), extent=(1, 1, 1))
-
-S = .99 # Stretching factor. Positive number ∈ (0, 1]
-f_asin(k) = -asin(S*(2k - N - 2) / N)/π + 1/2
-F1 = f_asin(1); F2 = f_asin(N+1)
-z_faces(k) = ((F1 + F2)/2 - f_asin(k)) / (F1 - F2)
-
-stretched_grid = RectilinearGrid(arch, size=(N, N, N), x=(0, 1), y=(0, 1), z=z_faces)
-
-grid_noise(x, y, z) = randn()
-#---
+# Include common test utilities
+include("test_utils.jl")
 
 #+++ Test options
-model_kwargs = (coriolis = FPlane(f=1e-4),)
-
-coriolis_formulations = (nothing,
-                         FPlane(f=1e-4),
-                         ConstantCartesianCoriolis(fx=1e-4, fy=1e-4, fz=1e-4))
-
-grids = Dict("regular grid" => regular_grid,
-             "stretched grid" => stretched_grid)
-
-model_types = (NonhydrostaticModel,
-               HydrostaticFreeSurfaceModel)
+# The velocity diagnostics need no buoyancy or tracer, so their models take only the Coriolis force of
+# `model_kwargs`
+velocity_model_kwargs = (coriolis = FPlane(f=1e-4),)
 #---
 
 #+++ Test functions
@@ -226,6 +206,57 @@ function test_auxiliary_functions(model)
     end
     return
 end
+
+"""
+`u = (∂u/∂z) z` under a constant viscosity `ν` has `2νSᵢⱼSᵢⱼ = ν(∂u/∂z)²` away from the walls, where
+the free-slip condition zeroes the shear on the boundary face, and the isotropic rate gets that exactly
+from the face shears on either grid. With the horizontal mean of `u` passed as `U` no strain is left.
+A closure that is not isotropic, or no closure, is rejected when the diagnostic is built.
+"""
+function test_isotropic_dissipation_rate(grid; model_type)
+    ν = 1e-2; dudz = 2
+    model = model_type(grid; closure=ScalarDiffusivity(; ν))
+    set!(model, u=(x, y, z) -> dudz * z)
+
+    ε = IsotropicDissipationRate(model)
+    @test ε isa IsotropicDissipationRate
+    k = 2:grid.Nz-1
+    @test cpu_interior(ε)[:, :, k] ≈ fill(ν * dudz^2, grid.Nx, grid.Ny, length(k))
+
+    U = Field(Average(model.velocities.u, dims=(1, 2)))
+    @test maximum(abs, cpu_interior(IsotropicDissipationRate(model; U))) < 1e-12 * ν * dudz^2
+
+    @test_throws ArgumentError IsotropicDissipationRate(model; location=(Face, Center, Center))
+    @test_throws ErrorException IsotropicDissipationRate(model_type(grid))
+    for closure in (HorizontalScalarDiffusivity(; ν), VerticalScalarDiffusivity(; ν),
+                    (ScalarDiffusivity(; ν), HorizontalScalarDiffusivity(; ν)))
+        @test_throws ErrorException IsotropicDissipationRate(model_type(grid; closure))
+    end
+
+    return nothing
+end
+
+"""
+Every isotropic closure in `closures` builds the isotropic dissipation rate through both signatures,
+with and without a mean removed, and the two agree.
+"""
+function test_isotropic_dissipation_rate_signatures(grid; model_type, closure)
+    model = model_type(grid; closure, buoyancy=BuoyancyTracer(), tracers=:b)
+    model.closure isa AbstractScalarDiffusivity{<:Any, <:ThreeDimensionalFormulation} || return nothing
+    set!(model, u=grid_noise, v=grid_noise, b=grid_noise)
+
+    u, v, w = model.velocities
+    U = Field(Average(u, dims=(2, 3)))
+    for means in ((;), (; U))
+        ε = IsotropicDissipationRate(model; means...)
+        ε_full = IsotropicDissipationRate(u, v, w, model.closure, model.closure_fields, fields(model), model.clock; means...)
+        @test ε isa IsotropicDissipationRate
+        @test all(isfinite, cpu_interior(ε))
+        @test cpu_interior(ε) ≈ cpu_interior(ε_full)
+    end
+
+    return nothing
+end
 #---
 
 @testset "Flow diagnostics tests" begin
@@ -234,13 +265,21 @@ end
         @info "    with $grid_class"
         for model_type in model_types
             @info "      with $model_type"
-            model = model_type(grid; model_kwargs...)
+            model = model_type(grid; velocity_model_kwargs...)
 
             @info "          Testing auxiliary functions"
             test_auxiliary_functions(model)
 
             @info "          Testing velocity-only diagnostics"
             test_velocity_only_flow_diagnostics(model)
+
+            @info "          Testing the isotropic dissipation rate"
+            test_isotropic_dissipation_rate(grid; model_type)
+
+            for closure in closures
+                @info "          Testing the isotropic dissipation rate with closure $(summary(closure))"
+                test_isotropic_dissipation_rate_signatures(grid; model_type, closure)
+            end
         end
     end
 end
