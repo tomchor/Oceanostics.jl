@@ -25,10 +25,10 @@ using Oceanostics.KineticEnergyEquation: KineticEnergyIsotropicDissipationRate
 @inline ψ′²(i, j, k, grid, ψ, ψ̄) = @inbounds (ψ[i, j, k] - ψ̄[i, j, k])^2
 @inline ψ′²(i, j, k, grid, ψ, ψ̄::Number) = @inbounds (ψ[i, j, k] - ψ̄)^2
 
-# The means `Uᵢ` of the rows `i` of a TKE budget. A hydrostatic model has no `w` row (see
+# The mean velocities `Uᵢ` of the rows `i` of a TKE budget. A hydrostatic model has no `w` row (see
 # `prognostic_velocities`), so its `W` is a `ZeroField` there. The `w′ = w - W` that the shear production
 # rates contract with the other rows is still formed with the `W` the caller passed.
-row_means(model, U, V, W) = values(prognostic_velocities(model, (u = U, v = V, w = W)))
+prognostic_mean_velocities(model, U, V, W) = values(prognostic_velocities(model, (u = U, v = V, w = W)))
 
 #+++ TurbulentKineticEnergy
 @inline turbulent_kinetic_energy_ccc(i, j, k, grid, u, v, w, U, V, W) = (ℑxᶜᵃᵃ(i, j, k, grid, ψ′², u, U) +
@@ -66,7 +66,7 @@ function TurbulentKineticEnergy(model, u, v, w; U=ZeroField(), V=ZeroField(), W=
 end
 
 function TurbulentKineticEnergy(model; U=ZeroField(), V=ZeroField(), W=ZeroField(), kwargs...)
-    U, V, W = row_means(model, U, V, W)
+    U, V, W = prognostic_mean_velocities(model, U, V, W)
     return TurbulentKineticEnergy(model, prognostic_velocities(model)...; U, V, W, kwargs...)
 end
 #---
@@ -171,7 +171,7 @@ end
 
 function TurbulentKineticEnergyXShearProductionRate(model; U=ZeroField(), V=ZeroField(), W=ZeroField(), kwargs...)
     u, v, w = model.velocities
-    return TurbulentKineticEnergyXShearProductionRate(u-U, v-V, w-W, row_means(model, U, V, W)...; kwargs...)
+    return TurbulentKineticEnergyXShearProductionRate(u-U, v-V, w-W, prognostic_mean_velocities(model, U, V, W)...; kwargs...)
 end
 #---
 
@@ -234,7 +234,7 @@ end
 
 function TurbulentKineticEnergyYShearProductionRate(model; U=ZeroField(), V=ZeroField(), W=ZeroField(), kwargs...)
     u, v, w = model.velocities
-    return TurbulentKineticEnergyYShearProductionRate(u-U, v-V, w-W, row_means(model, U, V, W)...; kwargs...)
+    return TurbulentKineticEnergyYShearProductionRate(u-U, v-V, w-W, prognostic_mean_velocities(model, U, V, W)...; kwargs...)
 end
 #---
 
@@ -297,7 +297,7 @@ end
 
 function TurbulentKineticEnergyZShearProductionRate(model; U=ZeroField(), V=ZeroField(), W=ZeroField(), kwargs...)
     u, v, w = model.velocities
-    return TurbulentKineticEnergyZShearProductionRate(u-U, v-V, w-W, row_means(model, U, V, W)...; kwargs...)
+    return TurbulentKineticEnergyZShearProductionRate(u-U, v-V, w-W, prognostic_mean_velocities(model, U, V, W)...; kwargs...)
 end
 #---
 
@@ -348,7 +348,7 @@ end
 
 function TurbulentKineticEnergyShearProductionRate(model; U=ZeroField(), V=ZeroField(), W=ZeroField(), kwargs...)
     u, v, w = model.velocities
-    return TurbulentKineticEnergyShearProductionRate(u-U, v-V, w-W, row_means(model, U, V, W)...; kwargs...)
+    return TurbulentKineticEnergyShearProductionRate(u-U, v-V, w-W, prognostic_mean_velocities(model, U, V, W)...; kwargs...)
 end
 #---
 
