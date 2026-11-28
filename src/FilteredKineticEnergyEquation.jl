@@ -301,7 +301,8 @@ and backward transfer (#342).
 
 A convenience method `KineticEnergyCrossScaleFlux(model; σ, dims, boundary, N)` builds the Gaussian
 `filter` for you from a standard deviation `σ` (with `σ = ℓ / (2√(2 ln 2))` for a FWHM `ℓ`); `dims`
-there selects the directions the Gaussian filter acts in.
+there selects the directions the Gaussian filter acts in, all three by default. Before v0.22 it also
+selected the terms of the flux, so that method warns once per session when it is given `dims`.
 """
 function KineticEnergyCrossScaleFlux(model, filter)
     grid = model.grid
@@ -315,8 +316,17 @@ function KineticEnergyCrossScaleFlux(model, filter)
     return KernelFunctionOperation{Center, Center, Center}(cross_scale_ke_flux_ccc, grid, -sum(terms))
 end
 
-KineticEnergyCrossScaleFlux(model; σ, dims = (1, 2, 3), boundary = :shrink, N = nothing) =
-    KineticEnergyCrossScaleFlux(model, GaussianFilter(; dims, σ, boundary, N))
+# Before v0.22 `dims` also selected the terms of the flux (#342). The warning keeps a call written
+# for v0.21 from changing value without notice.
+function KineticEnergyCrossScaleFlux(model; σ, dims = nothing, boundary = :shrink, N = nothing)
+    if !isnothing(dims)
+        @warn string("`KineticEnergyCrossScaleFlux(model; σ, dims)` changed in Oceanostics v0.22: `dims` now only ",
+                     "selects the directions the Gaussian filter acts in, and the flux always sums every term of ",
+                     "the model's kinetic energy budget. Before v0.22, `dims` also limited the contraction to ",
+                     "those directions.") maxlog = 1
+    end
+    return KineticEnergyCrossScaleFlux(model, GaussianFilter(; dims = something(dims, (1, 2, 3)), σ, boundary, N))
+end
 #---
 
 #+++ Filtered-flow kinetic-energy dissipation

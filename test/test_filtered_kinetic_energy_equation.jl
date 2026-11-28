@@ -1,4 +1,5 @@
 using Test
+import Logging
 using CUDA: has_cuda_gpu
 using Oceananigans
 using Oceananigans.Fields: location
@@ -114,6 +115,11 @@ function test_convenience_method(model)
     @test keys(subfilter_stress_tensor(model; σ)) == keys(subfilter_stress_tensor(model, filt))
     @test interior(Field(KineticEnergyCrossScaleFlux(model; σ))) ≈
           interior(Field(KineticEnergyCrossScaleFlux(model, filt)))
+
+    # Passing `dims` warns that it now only sets the filter directions, since it used to select the
+    # terms of the flux too (#342)
+    @test_logs (:warn, r"only selects the directions") match_mode=:any KineticEnergyCrossScaleFlux(model; σ, dims=(1, 2, 3))
+    @test_logs min_level=Logging.Warn KineticEnergyCrossScaleFlux(model; σ)
     return nothing
 end
 
