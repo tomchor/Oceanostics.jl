@@ -286,7 +286,10 @@ nine:
 The second group is the vertical advection of horizontal momentum across scales. It takes the place of
 the `2τ₁₃S̄₁₃ + 2τ₂₃S̄₂₃` of the full flux, whose `∂xw̄` and `∂yw̄` parts, like `τ₃₃S̄₃₃`, belong to the
 `w` row. Each of its products is formed at the edge where `τ₁₃` or `τ₂₃` lives, which is where the model
-computes the vertical flux of `u` or `v`, and then interpolated to `(Center, Center, Center)`.
+computes the vertical flux of `u` or `v`, and then interpolated to `(Center, Center, Center)`. Every
+other term, on either model, interpolates each factor to `(Center, Center, Center)` before multiplying.
+The two orders differ at the grid scale, by the covariance of the two factors across a cell, so this
+flux is not exactly the nonhydrostatic one minus its `w` row.
 
 The contraction is a second-order discretization that does not depend on the advection scheme, so it
 does not reproduce the model's own discrete advective exchange between the filtered and subfilter

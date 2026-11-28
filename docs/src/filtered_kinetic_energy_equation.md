@@ -116,6 +116,27 @@ hydrostatic pressure anomaly splits into a transport term and the buoyancy produ
 ``\bar w \, \bar b``, as on the [Kinetic energy equation](@ref) page. The diagnostics on this page and
 on the [Subfilter kinetic energy equation](@ref) page all follow this convention on a hydrostatic model.
 
+!!! note "Where the vertical terms are multiplied"
+    Every term of ``\Pi_k`` is returned at cell centres, and getting there takes an interpolation and
+    a multiplication. The terms of the symmetric contraction, on both model types, interpolate each
+    factor to the centre and then multiply. The two vertical terms of the hydrostatic flux multiply
+    first, at the points where ``\tau^r_{13}`` and ``\tau^r_{23}`` live, which is where the model forms
+    the vertical flux of ``u`` and ``v``, and then interpolate the product to the centre. With
+    ``\langle \cdot \rangle`` the average over the four points around a centre and ``g`` for
+    ``\partial_z \bar u`` or ``\partial_z \bar v``, the two orders differ by a covariance across one cell,
+
+    ```math
+    \langle \tau^r g \rangle - \langle \tau^r \rangle \langle g \rangle
+        = \big\langle (\tau^r - \langle \tau^r \rangle) (g - \langle g \rangle) \big\rangle ,
+    ```
+
+    which vanishes where both fields are smooth on the grid and grows toward the grid scale. Both
+    orders are second-order accurate, but the hydrostatic flux is not exactly the nonhydrostatic one
+    minus its ``w`` row. The vertical terms multiply first because that order stayed within about 4% of
+    the model's own vertical exchange in
+    [issue #342](https://github.com/tomchor/Oceanostics.jl/issues/342), where a centred form undershot
+    it in under-resolved flow.
+
 ## Example
 
 ```jldoctest
