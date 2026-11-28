@@ -210,7 +210,9 @@ end
 """
 `u = (∂u/∂z) z` under a constant viscosity `ν` has `2νSᵢⱼSᵢⱼ = ν(∂u/∂z)²` away from the walls, where
 the free-slip condition zeroes the shear on the boundary face, and the isotropic rate gets that exactly
-from the face shears on either grid. With the horizontal mean of `u` passed as `U` no strain is left.
+from the face shears on either grid. With the horizontal mean of `u` passed as `U` no strain is left
+away from the walls. Next to them the shear across the wall face comes from the halos of `u - U`, and
+`compute!` of a reduced `Field` such as `U` leaves its halos unfilled, so those cells are left out too.
 A closure that is not isotropic, or no closure, is rejected when the diagnostic is built.
 """
 function test_isotropic_dissipation_rate(grid; model_type)
@@ -224,7 +226,7 @@ function test_isotropic_dissipation_rate(grid; model_type)
     @test cpu_interior(ε)[:, :, k] ≈ fill(ν * dudz^2, grid.Nx, grid.Ny, length(k))
 
     U = Field(Average(model.velocities.u, dims=(1, 2)))
-    @test maximum(abs, cpu_interior(KineticEnergyIsotropicDissipationRate(model; U))) < 1e-12 * ν * dudz^2
+    @test maximum(abs, cpu_interior(KineticEnergyIsotropicDissipationRate(model; U))[:, :, k]) < 1e-12 * ν * dudz^2
 
     @test_throws ArgumentError KineticEnergyIsotropicDissipationRate(model; location=(Face, Center, Center))
     @test_throws ErrorException KineticEnergyIsotropicDissipationRate(model_type(grid))
