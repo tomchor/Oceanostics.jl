@@ -143,9 +143,10 @@ function test_hydrostatic_subfilter_kinetic_energy(model, filt)
     eₖˢ = cpu_interior(SubFilterKineticEnergy(model, filt))
     @test cpu_interior(filtered_K) ≈ eₖˡ .+ eₖˢ
 
+    # Compared with zero to a tolerance, since GPU kernels fuse multiply-subtract pairs into FMAs
     identity_filter = ψ -> GaussianFilter(ψ; dims=(1, 2), σ=1e-4, N=3)
-    @test all(cpu_interior(SubFilterKineticEnergy(model, identity_filter)) .== 0)
-    @test all(cpu_interior(SubFilterKineticEnergyDissipationRate(model, identity_filter)) .== 0)
+    @test all(abs.(cpu_interior(SubFilterKineticEnergy(model, identity_filter))) .< 1e-10)
+    @test all(abs.(cpu_interior(SubFilterKineticEnergyDissipationRate(model, identity_filter))) .< 1e-10)
     return nothing
 end
 #---

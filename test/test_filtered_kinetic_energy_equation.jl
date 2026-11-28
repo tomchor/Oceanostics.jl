@@ -281,12 +281,14 @@ end
 
 # A filter that is numerically the identity (σ ≪ Δx truncated at N=3) turns each filtered diagnostic into
 # its full-field counterpart. On a hydrostatic model that holds only if both leave out the `w` row (#330).
+# The flux is compared with zero to a tolerance, since GPU kernels fuse multiply-subtract pairs into
+# FMAs, which can leave a round-off error where the CPU gives an exact zero.
 function test_hydrostatic_identity_filter(model)
     identity_filter = ψ -> GaussianFilter(ψ; dims=(1, 2), σ=1e-4, N=3)
     @test cpu_interior(FilteredKineticEnergy(model, identity_filter)) ≈ cpu_interior(Oceanostics.KineticEnergy(model))
     @test cpu_interior(FilteredKineticEnergyDissipationRate(model, identity_filter)) ≈
           cpu_interior(KineticEnergyDissipationRate(model))
-    @test all(cpu_interior(KineticEnergyCrossScaleFlux(model, identity_filter)) .== 0)
+    @test all(abs.(cpu_interior(KineticEnergyCrossScaleFlux(model, identity_filter))) .< 1e-10)
     return nothing
 end
 #---
