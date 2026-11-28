@@ -218,19 +218,19 @@ function test_isotropic_dissipation_rate(grid; model_type)
     model = model_type(grid; closure=ScalarDiffusivity(; ν))
     set!(model, u=(x, y, z) -> dudz * z)
 
-    ε = IsotropicDissipationRate(model)
-    @test ε isa IsotropicDissipationRate
+    ε = KineticEnergyIsotropicDissipationRate(model)
+    @test ε isa KineticEnergyIsotropicDissipationRate
     k = 2:grid.Nz-1
     @test cpu_interior(ε)[:, :, k] ≈ fill(ν * dudz^2, grid.Nx, grid.Ny, length(k))
 
     U = Field(Average(model.velocities.u, dims=(1, 2)))
-    @test maximum(abs, cpu_interior(IsotropicDissipationRate(model; U))) < 1e-12 * ν * dudz^2
+    @test maximum(abs, cpu_interior(KineticEnergyIsotropicDissipationRate(model; U))) < 1e-12 * ν * dudz^2
 
-    @test_throws ArgumentError IsotropicDissipationRate(model; location=(Face, Center, Center))
-    @test_throws ErrorException IsotropicDissipationRate(model_type(grid))
+    @test_throws ArgumentError KineticEnergyIsotropicDissipationRate(model; location=(Face, Center, Center))
+    @test_throws ErrorException KineticEnergyIsotropicDissipationRate(model_type(grid))
     for closure in (HorizontalScalarDiffusivity(; ν), VerticalScalarDiffusivity(; ν),
                     (ScalarDiffusivity(; ν), HorizontalScalarDiffusivity(; ν)))
-        @test_throws ErrorException IsotropicDissipationRate(model_type(grid; closure))
+        @test_throws ErrorException KineticEnergyIsotropicDissipationRate(model_type(grid; closure))
     end
 
     return nothing
@@ -248,9 +248,10 @@ function test_isotropic_dissipation_rate_signatures(grid; model_type, closure)
     u, v, w = model.velocities
     U = Field(Average(u, dims=(2, 3)))
     for means in ((;), (; U))
-        ε = IsotropicDissipationRate(model; means...)
-        ε_full = IsotropicDissipationRate(u, v, w, model.closure, model.closure_fields, fields(model), model.clock; means...)
-        @test ε isa IsotropicDissipationRate
+        ε = KineticEnergyIsotropicDissipationRate(model; means...)
+        ε_full = KineticEnergyIsotropicDissipationRate(u, v, w, model.closure, model.closure_fields, fields(model),
+                                                       model.clock; means...)
+        @test ε isa KineticEnergyIsotropicDissipationRate
         @test all(isfinite, cpu_interior(ε))
         @test cpu_interior(ε) ≈ cpu_interior(ε_full)
     end

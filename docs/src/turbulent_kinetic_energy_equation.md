@@ -26,8 +26,8 @@ the total shear production. The dissipation term of the TKE budget is
 [`KineticEnergyEquation.DissipationRate`](@ref Oceanostics.KineticEnergyEquation.DissipationRate)
 with the means passed as `U`, `V` and `W`. The isotropic dissipation rate
 ``2\nu S'_{ij} S'_{ij}``, which does not in general close this budget, is a flow diagnostic,
-[`IsotropicDissipationRate`](@ref Oceanostics.FlowDiagnostics.IsotropicDissipationRate), and takes
-the same `U`, `V` and `W`.
+[`KineticEnergyIsotropicDissipationRate`](@ref Oceanostics.FlowDiagnostics.KineticEnergyIsotropicDissipationRate),
+and takes the same `U`, `V` and `W`.
 
 All diagnostics are computed at `(Center, Center, Center)`.
 

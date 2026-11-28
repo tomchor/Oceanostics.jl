@@ -5,7 +5,7 @@ using DocStringExtensions: MethodSignatures
 export GradientRichardsonNumber, RossbyNumber
 export ErtelPotentialVorticity, ThermalWindPotentialVorticity, DirectionalErtelPotentialVorticity
 export StrainRateTensor, StrainRateTensorModulus, VorticityTensor, VorticityTensorModulus, Q, QVelocityGradientTensorInvariant
-export IsotropicDissipationRate
+export KineticEnergyIsotropicDissipationRate
 export StressTensor
 export subfilter_covariance
 export MixedLayerDepth, BuoyancyAnomalyCriterion, DensityAnomalyCriterion
@@ -444,7 +444,7 @@ end
 #+++ Strain rate tensor
 @inline fψ_plus_gφ²(i, j, k, grid, f, ψ, g, φ) = (f(i, j, k, grid, ψ) + g(i, j, k, grid, φ))^2
 
-# SᵢⱼSᵢⱼ, the square of the modulus, which `IsotropicDissipationRate` multiplies by 2ν
+# SᵢⱼSᵢⱼ, the square of the modulus, which `KineticEnergyIsotropicDissipationRate` multiplies by 2ν
 @inline function strain_rate_tensor_modulus_squared_ccc(i, j, k, grid, u, v, w)
     Sˣˣ² = ∂xᶜᶜᶜ(i, j, k, grid, u)^2
     Sʸʸ² = ∂yᶜᶜᶜ(i, j, k, grid, v)^2
@@ -733,13 +733,13 @@ end
 const QVelocityGradientTensorInvariant = CustomKFO{<:typeof(Q_velocity_gradient_tensor_invariant_ccc)}
 #---
 
-#+++ Isotropic dissipation rate
+#+++ Isotropic kinetic energy dissipation rate
 @inline function isotropic_viscous_dissipation_rate_ccc(i, j, k, grid, u, v, w, p)
     ν = _νᶜᶜᶜ(i, j, k, grid, p.closure, p.closure_fields, p.clock, p.model_fields)
     return 2ν * strain_rate_tensor_modulus_squared_ccc(i, j, k, grid, u, v, w)
 end
 
-const IsotropicDissipationRate = CustomKFO{<:typeof(isotropic_viscous_dissipation_rate_ccc)}
+const KineticEnergyIsotropicDissipationRate = CustomKFO{<:typeof(isotropic_viscous_dissipation_rate_ccc)}
 
 """
     $(MethodSignatures(; defaults = true))
@@ -759,9 +759,9 @@ are discretized differently, so they differ on a stretched grid or where `ν` va
 of `½w²`, which the budget of `½(u² + v²)` does not carry.
 
 `U`, `V` and `W` are means removed from the velocities before `Sᵢⱼ` is computed, which gives the
-isotropic dissipation rate of the turbulent kinetic energy, `2νS′ᵢⱼS′ᵢⱼ`. Can also be called as
-`IsotropicDissipationRate(u, v, w, closure, closure_fields, model_fields, clock; U, V, W, location)`
-to build it from individual fields. See also [`StrainRateTensorModulus`](@ref) for `√(SᵢⱼSᵢⱼ)`.
+isotropic dissipation rate of the turbulent kinetic energy, `2νS′ᵢⱼS′ᵢⱼ`. The method that takes `u`,
+`v`, `w`, `closure`, `closure_fields`, `model_fields` and `clock` in place of `model` builds it from
+individual fields, with the same keywords. See also [`StrainRateTensorModulus`](@ref) for `√(SᵢⱼSᵢⱼ)`.
 
 ```jldoctest
 julia> using Oceananigans, Oceanostics
@@ -770,22 +770,24 @@ julia> grid = RectilinearGrid(size=(4, 4, 4), extent=(1, 1, 1));
 
 julia> model = NonhydrostaticModel(grid; closure=ScalarDiffusivity(ν=1e-4));
 
-julia> ε = IsotropicDissipationRate(model)
-IsotropicDissipationRate KernelFunctionOperation at (Center, Center, Center)
+julia> ε = KineticEnergyIsotropicDissipationRate(model)
+KineticEnergyIsotropicDissipationRate KernelFunctionOperation at (Center, Center, Center)
 ├── grid: 4×4×4 RectilinearGrid{Float64, Periodic, Periodic, Bounded} on CPU with 3×3×3 halo
 ├── kernel_function: isotropic_viscous_dissipation_rate_ccc (generic function with 1 method)
 └── arguments: ("Field", "Field", "Field", "NamedTuple")
 └── computes: isotropic kinetic energy dissipation rate  2νSᵢⱼSᵢⱼ
 ```
 """
-function IsotropicDissipationRate(model; U=ZeroField(), V=ZeroField(), W=ZeroField(), location = (Center, Center, Center))
+function KineticEnergyIsotropicDissipationRate(model; U=ZeroField(), V=ZeroField(), W=ZeroField(),
+                                               location = (Center, Center, Center))
     u, v, w = model.velocities
-    return IsotropicDissipationRate(u, v, w, model.closure, model.closure_fields, fields(model), model.clock; U, V, W, location)
+    return KineticEnergyIsotropicDissipationRate(u, v, w, model.closure, model.closure_fields, fields(model), model.clock;
+                                                 U, V, W, location)
 end
 
-function IsotropicDissipationRate(u, v, w, closure, closure_fields, model_fields, clock;
-                                  U=ZeroField(), V=ZeroField(), W=ZeroField(), location = (Center, Center, Center))
-    validate_location(location, "IsotropicDissipationRate")
+function KineticEnergyIsotropicDissipationRate(u, v, w, closure, closure_fields, model_fields, clock;
+                                               U=ZeroField(), V=ZeroField(), W=ZeroField(), location = (Center, Center, Center))
+    validate_location(location, "KineticEnergyIsotropicDissipationRate")
     validate_dissipative_closure(closure)
 
     parameters = (; closure, closure_fields, clock, model_fields)

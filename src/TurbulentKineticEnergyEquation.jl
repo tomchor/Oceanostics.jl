@@ -291,16 +291,4 @@ function TurbulentKineticEnergyShearProductionRate(model; U=ZeroField(), V=ZeroF
 end
 #---
 
-#+++ Deprecated isotropic dissipation rate
-# `2νS′ᵢⱼS′ᵢⱼ` does not in general close this budget, so it moved to
-# `FlowDiagnostics.IsotropicDissipationRate`, which takes the same `U`, `V` and `W`. These names resolve
-# for one more release and warn when reached by name. They are not exported, since `Oceanostics`
-# deprecates the prefixed name itself and exports the new `IsotropicDissipationRate`, which an export
-# here would clash with.
-import ..FlowDiagnostics
-
-Base.@deprecate_binding TurbulentKineticEnergyIsotropicDissipationRate FlowDiagnostics.IsotropicDissipationRate false
-Base.@deprecate_binding IsotropicDissipationRate FlowDiagnostics.IsotropicDissipationRate false
-#---
-
 end

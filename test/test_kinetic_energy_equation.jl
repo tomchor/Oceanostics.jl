@@ -487,7 +487,7 @@ function test_hydrostatic_dissipation_rate_sign(grid)
     @test minimum(cpu_interior(εₖ)) < 0
     @test volume_integral(εₖ) > 0
     @test volume_integral(εₖ) ≈ volume_integral(KineticEnergyStress(isotropic))
-    @test volume_integral(IsotropicDissipationRate(isotropic)) > volume_integral(εₖ)
+    @test volume_integral(KineticEnergyIsotropicDissipationRate(isotropic)) > volume_integral(εₖ)
 
     hydrostatic_stress = HydrostaticFreeSurfaceModel(grid; closure=(HorizontalScalarDiffusivity(; ν), VerticalScalarDiffusivity(; ν)))
     set!(hydrostatic_stress, u=sheared)

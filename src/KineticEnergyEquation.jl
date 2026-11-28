@@ -703,7 +703,7 @@ where ∂ⱼuᵢ is the velocity gradient tensor and τᵢⱼ is the closure's v
 stress tensor), in the same convention Oceananigans uses. That definition holds for any closure. For
 a Newtonian flux with a scalar viscosity, `τᵢⱼ = -2νSᵢⱼ`, it reduces on a `NonhydrostaticModel` to
 `εₖ = 2νSᵢⱼSᵢⱼ ≥ 0`, which
-[`FlowDiagnostics.IsotropicDissipationRate`](@ref Oceanostics.FlowDiagnostics.IsotropicDissipationRate)
+[`KineticEnergyIsotropicDissipationRate`](@ref Oceanostics.FlowDiagnostics.KineticEnergyIsotropicDissipationRate)
 computes directly; neither that reduction nor, for a flux that is not down-gradient, the sign carries
 over to other closures.
 
@@ -768,17 +768,6 @@ function DissipationRate(model; U=ZeroField(), V=ZeroField(), W=ZeroField(),
     return KernelFunctionOperation{Center, Center, Center}(viscous_dissipation_rate_ccc, model.grid,
                                                            model.closure_fields, model_fields, parameters)
 end
-#---
-
-#+++ Deprecated isotropic dissipation rate
-# `2νSᵢⱼSᵢⱼ` is discretized apart from `εₖ` and keeps the `w` row on a hydrostatic model, so it does not
-# in general close this budget and moved to `FlowDiagnostics.IsotropicDissipationRate`. These names
-# resolve for one more release and warn when reached by name. They are not exported, since `Oceanostics`
-# deprecates the prefixed name itself and an export here would clash with it there.
-import ..FlowDiagnostics
-
-Base.@deprecate_binding KineticEnergyIsotropicDissipationRate FlowDiagnostics.IsotropicDissipationRate false
-Base.@deprecate_binding IsotropicDissipationRate FlowDiagnostics.IsotropicDissipationRate false
 #---
 
 end # module

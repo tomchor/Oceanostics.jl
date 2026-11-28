@@ -19,8 +19,8 @@ The module includes:
 - **Velocity gradient tensor diagnostics**: the full strain rate tensor ``S_{ij}``
   and its modulus (``\|S_{ij}\|``), the full vorticity tensor ``\Omega_{ij}`` and its
   modulus (``\|\Omega_{ij}\|``), and the ``Q``-criterion for vortex identification.
-- **Isotropic dissipation rate**: ``2\nu S_{ij} S_{ij}`` for a closure whose viscosity is the same in
-  every direction, from the velocities or from their perturbations about given means.
+- **Isotropic kinetic energy dissipation rate**: ``2\nu S_{ij} S_{ij}`` for a closure whose viscosity
+  is the same in every direction, from the velocities or from their perturbations about given means.
 - **Stress tensor**: the (kinematic) stress tensor ``\tau_{ij} = u_i u_j``, the advective momentum
   flux, which gives the kinematic Reynolds stress when built from perturbation velocities.
 - **Mixed layer depth**: computed by scanning downward from the surface to find
@@ -204,7 +204,7 @@ Used to identify vortices in fluid flow; positive values indicate vortex-dominat
 Oceanostics.FlowDiagnostics.QVelocityGradientTensorInvariant
 ```
 
-## Isotropic dissipation rate
+## Isotropic kinetic energy dissipation rate
 
 The kinetic energy dissipation rate of a closure whose viscosity ``\nu``, molecular or eddy, is the
 same in every direction:
@@ -219,7 +219,7 @@ whose dissipation term is
 [`KineticEnergyEquation.DissipationRate`](@ref Oceanostics.KineticEnergyEquation.DissipationRate).
 
 ```@docs
-Oceanostics.FlowDiagnostics.IsotropicDissipationRate
+Oceanostics.FlowDiagnostics.KineticEnergyIsotropicDissipationRate
 ```
 
 ## Stress tensor

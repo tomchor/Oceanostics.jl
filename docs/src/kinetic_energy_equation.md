@@ -168,7 +168,8 @@ the conversion and the forcing with a plus sign.
 The isotropic dissipation rate ``2 \nu S_{ij} S_{ij}`` equals ``\varepsilon_k`` in the continuum for a
 constant viscosity on a nonhydrostatic model. It is discretized apart from ``\varepsilon_k`` and keeps
 the ``w`` row on a hydrostatic model, so it does not in general close this budget. `FlowDiagnostics`
-computes it as [`IsotropicDissipationRate`](@ref Oceanostics.FlowDiagnostics.IsotropicDissipationRate).
+computes it as
+[`KineticEnergyIsotropicDissipationRate`](@ref Oceanostics.FlowDiagnostics.KineticEnergyIsotropicDissipationRate).
 
 `using Oceanostics` brings in `KineticEnergyAdvection`, `KineticEnergyForcing`, etc.
 At the same time, `using Oceanostics.KineticEnergyEquation` brings in the short aliases:
