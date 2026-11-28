@@ -41,8 +41,9 @@ const TurbulentKineticEnergy = CustomKFO{<:typeof(turbulent_kinetic_energy_ccc)}
     $(MethodSignatures(; defaults = true))
 
 Calculate the turbulent kinetic energy per unit mass `eₖ′ = ½uᵢ′uᵢ′` of `model`. On a
-`HydrostaticFreeSurfaceModel`, which steps `u` and `v` and diagnoses `w`, the sum runs over `u` and `v`
-only, as in `KineticEnergy`, so `W` is not used there.
+`HydrostaticFreeSurfaceModel`, which steps `u` and `v` and diagnoses `w`, the method that takes only
+`model` sums over `u` and `v`, as `KineticEnergy` does, so `W` is not used there. The method that
+takes `u, v, w` sums over the velocities it is given.
 
 ```jldoctest
 julia> using Oceananigans, Oceanostics
@@ -142,8 +143,9 @@ Calculate the shear production rate in the `model`'s `x` direction:
 
 where `uᵢ′` is the velocity perturbation in the `i` direction, `u′` is the velocity perturbation in the `x` direction,
 `Uᵢ` is the background velocity in the `i` direction, and `∂x` is the horizontal derivative. On a
-`HydrostaticFreeSurfaceModel`, which has no `w`-momentum equation, `i` runs over `u` and `v` only, so the
-term with `∂xW` drops out.
+`HydrostaticFreeSurfaceModel`, which has no `w`-momentum equation, the method that takes `model`
+sums `i` over `u` and `v` only, so the term with `∂xW` drops out. The method that takes
+`u′, v′, w′, U, V, W` uses the fields it is given.
 
 ```jldoctest
 julia> using Oceananigans, Oceanostics
@@ -206,8 +208,9 @@ Calculate the shear production rate in the `model`'s `y` direction:
 
 where `uᵢ′` is the velocity perturbation in the `i` direction, `v′` is the velocity perturbation in the `y` direction,
 `Uᵢ` is the background velocity in the `i` direction, and `∂y` is the vertical derivative. On a
-`HydrostaticFreeSurfaceModel`, which has no `w`-momentum equation, `i` runs over `u` and `v` only, so the
-term with `∂yW` drops out.
+`HydrostaticFreeSurfaceModel`, which has no `w`-momentum equation, the method that takes `model`
+sums `i` over `u` and `v` only, so the term with `∂yW` drops out. The method that takes
+`u′, v′, w′, U, V, W` uses the fields it is given.
 
 ```jldoctest
 julia> using Oceananigans, Oceanostics
@@ -269,8 +272,9 @@ Calculate the shear production rate in the `model`'s `z` direction:
 
 where `uᵢ′` is the velocity perturbation in the `i` direction, `w′` is the vertical velocity perturbation,
 `Uᵢ` is the background velocity in the `i` direction, and `∂z` is the vertical derivative. On a
-`HydrostaticFreeSurfaceModel`, which has no `w`-momentum equation, `i` runs over `u` and `v` only, so the
-term with `∂zW` drops out, while `w′ = w - W` still multiplies the other two.
+`HydrostaticFreeSurfaceModel`, which has no `w`-momentum equation, the method that takes `model`
+sums `i` over `u` and `v` only, so the term with `∂zW` drops out, while `w′ = w - W` still
+multiplies the other two. The method that takes `u′, v′, w′, U, V, W` uses the fields it is given.
 
 ```jldoctest
 julia> using Oceananigans, Oceanostics
@@ -320,8 +324,9 @@ Calculate the total shear production rate (sum of the shear production rates in 
 
 where `XSHEAR`, `YSHEAR` and `ZSHEAR` are the shear production rates in the `x`, `y` and `z` directions, respectively,
 `uᵢ′` and `uⱼ′` are the velocity perturbations in the `i` and `j` directions, respectively, and `∂ⱼ` is the derivative in the `j` direction.
-On a `HydrostaticFreeSurfaceModel`, which has no `w`-momentum equation, `i` runs over `u` and `v` only,
-so the terms with `∂ⱼW` drop out, while `w′ = w - W` still enters as `uⱼ′`.
+On a `HydrostaticFreeSurfaceModel`, which has no `w`-momentum equation, the method that takes
+`model` sums `i` over `u` and `v` only, so the terms with `∂ⱼW` drop out, while `w′ = w - W` still
+enters as `uⱼ′`. The method that takes `u′, v′, w′, U, V, W` uses the fields it is given.
 
 ```jldoctest
 julia> using Oceananigans, Oceanostics
