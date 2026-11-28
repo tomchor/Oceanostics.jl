@@ -126,8 +126,10 @@ a low-pass `filter` removes from the filtered scales:
 
 (also called the sub-grid stress in LES, or the generalized central moment in the filtering
 framework of Aluie et al., 2018, *J. Phys. Oceanogr.*, doi:10.1175/JPO-D-17-0100.1). It is the
-quantity contracted with the filtered strain rate to form the cross-scale kinetic-energy flux — see
-[`KineticEnergyCrossScaleFlux`](@ref).
+quantity contracted with the filtered velocity gradient `∂ⱼūᵢ` to form the cross-scale kinetic
+energy flux [`KineticEnergyCrossScaleFlux`](@ref). With all three rows kept, the symmetry of `τ`
+makes that contraction equal to the one with the filtered strain rate. On a hydrostatic model the
+flux drops the `w` row and contracts the `τᵢ₃` column with `∂zūᵢ`.
 
 `filter` is any callable that maps a field to its low-pass-filtered counterpart, e.g. a reusable
 [`GaussianFilter`](@ref) or [`BoxFilter`](@ref):
