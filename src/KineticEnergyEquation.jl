@@ -10,7 +10,6 @@ export Forcing, KineticEnergyForcing
 export PressureRedistribution, KineticEnergyPressureRedistribution
 export PotentialEnergyConversion, PotentialToKineticEnergyConversion
 export DissipationRate, KineticEnergyDissipationRate
-export KineticEnergyIsotropicDissipationRate
 
 using Oceananigans: NonhydrostaticModel, HydrostaticFreeSurfaceModel, fields
 using Oceananigans.Operators
@@ -27,14 +26,12 @@ using Oceananigans.TurbulenceClosures: viscous_flux_ux, viscous_flux_uy, viscous
                                        ∂ⱼ_τ₁ⱼ, ∂ⱼ_τ₂ⱼ, ∂ⱼ_τ₃ⱼ
 using Oceananigans.BuoyancyFormulations: x_dot_g_bᶠᶜᶜ, y_dot_g_bᶜᶠᶜ, z_dot_g_bᶜᶜᶠ
 
-using Oceanostics: _νᶜᶜᶜ
-using Oceanostics: validate_location, validate_dissipative_closure, validate_closure_supplies_a_flux,
+using Oceanostics: validate_location, validate_closure_supplies_a_flux,
                    perturbation_fields, CustomKFO, momentum_advection, prognostic_velocities, prognostic_w_row
 using Oceanostics: model_free_surface, free_surface_displacement, free_surface_gravitational_acceleration, SurfaceDisplacement
 
 # Some useful operators
 @inline ψ²(i, j, k, grid, ψ) = @inbounds ψ[i, j, k]^2
-@inline fψ_plus_gφ²(i, j, k, grid, f, ψ, g, φ) = (f(i, j, k, grid, ψ) + g(i, j, k, grid, φ))^2
 
 # `uᵢ` times the term `f` of the `uᵢ` equation. A row whose velocity is a `ZeroField` is skipped without
 # evaluating `f`, which is how the `w` row is dropped on a hydrostatic model (see `prognostic_velocities`).
@@ -699,8 +696,10 @@ Calculate the kinetic energy dissipation rate, defined as
 where ∂ⱼuᵢ is the velocity gradient tensor and τᵢⱼ is the closure's viscous momentum flux (minus the
 stress tensor), in the same convention Oceananigans uses. That definition holds for any closure. For
 a Newtonian flux with a scalar viscosity, `τᵢⱼ = -2νSᵢⱼ`, it reduces on a `NonhydrostaticModel` to
-`εₖ = 2νSᵢⱼSᵢⱼ ≥ 0`, which [`KineticEnergyIsotropicDissipationRate`](@ref) computes directly; neither
-that reduction nor, for a flux that is not down-gradient, the sign carries over to other closures.
+`εₖ = 2νSᵢⱼSᵢⱼ ≥ 0`, which
+[`KineticEnergyIsotropicDissipationRate`](@ref Oceanostics.FlowDiagnostics.KineticEnergyIsotropicDissipationRate)
+computes directly; neither that reduction nor, for a flux that is not down-gradient, the sign carries
+over to other closures.
 
 A `HydrostaticFreeSurfaceModel` has no `w`-momentum equation, so on that model the sum runs over
 `i = 1, 2` only and `εₖ` is the dissipation rate of `½(u² + v²)`. The fluxes `τ₁ⱼ` and `τ₂ⱼ` are
@@ -763,66 +762,6 @@ function DissipationRate(model; U=ZeroField(), V=ZeroField(), W=ZeroField(),
     return KernelFunctionOperation{Center, Center, Center}(viscous_dissipation_rate_ccc, model.grid,
                                                            model.closure_fields, model_fields, parameters)
 end
-#---
-
-#+++ KineticEnergyIsotropicDissipationRate
-@inline function isotropic_viscous_dissipation_rate_ccc(i, j, k, grid, u, v, w, p)
-
-    Σˣˣ² = ∂xᶜᶜᶜ(i, j, k, grid, u)^2
-    Σʸʸ² = ∂yᶜᶜᶜ(i, j, k, grid, v)^2
-    Σᶻᶻ² = ∂zᶜᶜᶜ(i, j, k, grid, w)^2
-
-    Σˣʸ² = ℑxyᶜᶜᵃ(i, j, k, grid, fψ_plus_gφ², ∂yᶠᶠᶜ, u, ∂xᶠᶠᶜ, v) / 4
-    Σˣᶻ² = ℑxzᶜᵃᶜ(i, j, k, grid, fψ_plus_gφ², ∂zᶠᶜᶠ, u, ∂xᶠᶜᶠ, w) / 4
-    Σʸᶻ² = ℑyzᵃᶜᶜ(i, j, k, grid, fψ_plus_gφ², ∂zᶜᶠᶠ, v, ∂yᶜᶠᶠ, w) / 4
-
-    ν = _νᶜᶜᶜ(i, j, k, grid, p.closure, p.closure_fields, p.clock, p.model_fields)
-
-    return 2ν * (Σˣˣ² + Σʸʸ² + Σᶻᶻ² + 2 * (Σˣʸ² + Σˣᶻ² + Σʸᶻ²))
-end
-
-const KineticEnergyIsotropicDissipationRate = CustomKFO{<:typeof(isotropic_viscous_dissipation_rate_ccc)}
-const IsotropicDissipationRate = KineticEnergyIsotropicDissipationRate
-
-"""
-    $(MethodSignatures(; defaults = true))
-
-Calculate the isotropic kinetic energy dissipation rate as
-
-    εₖ = 2 ν SᵢⱼSᵢⱼ,
-
-where Sᵢⱼ is the strain rate tensor, for a fluid with an isotropic turbulence closure (i.e., a
-turbulence closure where ν (eddy or not) is the same for all directions). It keeps the `w` row on both
-model types, so on a `HydrostaticFreeSurfaceModel` it is not the dissipation term of the budget of
-`½(u² + v²)`, which [`DissipationRate`](@ref) computes: it includes the dissipation of `½w²`, which that
-budget does not carry.
-
-```jldoctest
-julia> using Oceananigans, Oceanostics
-
-julia> grid = RectilinearGrid(size=(4, 4, 4), extent=(1, 1, 1));
-
-julia> model = NonhydrostaticModel(grid; closure=ScalarDiffusivity(ν=1e-4));
-
-julia> ε = KineticEnergyEquation.KineticEnergyIsotropicDissipationRate(model)
-KineticEnergyIsotropicDissipationRate KernelFunctionOperation at (Center, Center, Center)
-├── grid: 4×4×4 RectilinearGrid{Float64, Periodic, Periodic, Bounded} on CPU with 3×3×3 halo
-├── kernel_function: isotropic_viscous_dissipation_rate_ccc (generic function with 1 method)
-└── arguments: ("Field", "Field", "Field", "NamedTuple")
-└── computes: isotropic kinetic energy dissipation rate  2νSᵢⱼSᵢⱼ
-```
-"""
-function KineticEnergyIsotropicDissipationRate(u, v, w, closure, closure_fields, model_fields, clock; location = (Center, Center, Center))
-    validate_location(location, "KineticEnergyIsotropicDissipationRate")
-    validate_dissipative_closure(closure)
-
-    parameters = (; closure, closure_fields, clock, model_fields)
-    return KernelFunctionOperation{Center, Center, Center}(isotropic_viscous_dissipation_rate_ccc, u.grid,
-                                                           u, v, w, parameters)
-end
-
-@inline KineticEnergyIsotropicDissipationRate(model; location = (Center, Center, Center)) =
-    KineticEnergyIsotropicDissipationRate(model.velocities..., model.closure, model.closure_fields, fields(model), model.clock; location = location)
 #---
 
 end # module

@@ -267,6 +267,9 @@ end
         test_kfo_invariants("GradientRichardsonNumber", GradientRichardsonNumber(model))
         test_kfo_invariants("StrainRateTensorModulus", StrainRateTensorModulus(model))
 
+        # The isotropic dissipation rate reads `ν` off the closure in every cell
+        test_kfo_invariants("KineticEnergyIsotropicDissipationRate", KineticEnergyIsotropicDissipationRate(model))
+
         # Off-diagonal strain components live at edge locations (ffc/fcf/cff) and exercise the
         # new per-component kernels; the diagonals reuse Oceananigans' ∂ᵢᶜᶜᶜ operators.
         Sij = StrainRateTensor(model)

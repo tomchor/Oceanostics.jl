@@ -1,7 +1,6 @@
 using Test
 using CUDA: @allowscalar
 using Oceananigans.Fields: ZeroField
-using Oceananigans.TurbulenceClosures: AbstractScalarDiffusivity, ThreeDimensionalFormulation
 
 using Oceanostics
 
@@ -110,14 +109,6 @@ end
 function test_ke_dissipation_rate_terms(grid; model_type=NonhydrostaticModel, closure=ScalarDiffusivity(ν=1))
     model = model_type(grid; closure, buoyancy=BuoyancyTracer(), tracers=:b)
 
-    if model.closure isa AbstractScalarDiffusivity{<:Any, <:ThreeDimensionalFormulation}
-        ε_iso = TurbulentKineticEnergyEquation.TurbulentKineticEnergyIsotropicDissipationRate(model; U=0, V=0, W=0)
-        @test ε_iso isa KineticEnergyEquation.IsotropicDissipationRate
-
-        ε_iso2 = TurbulentKineticEnergyEquation.IsotropicDissipationRate(model; U=0, V=0, W=0)
-        @test ε_iso2 isa KineticEnergyEquation.IsotropicDissipationRate
-    end
-
     dudz = 2
     set!(model, u=(x, y, z) -> dudz*z)
 
@@ -201,16 +192,5 @@ end
 
         @info "      Testing that the HydrostaticFreeSurfaceModel TKE and shear production drop the w row"
         test_hydrostatic_tke_drops_w_row(grid)
-
-        @info "        Testing input validation for dissipation rates"
-        invalid_closures = [HorizontalScalarDiffusivity(ν=1e-6, κ=1e-7),
-                            VerticalScalarDiffusivity(ν=1e-6, κ=1e-7),
-                            (ScalarDiffusivity(ν=1e-6, κ=1e-7), HorizontalScalarDiffusivity(ν=1e-6, κ=1e-7))]
-
-        for closure in invalid_closures
-            model = NonhydrostaticModel(regular_grid; model_kwargs..., closure)
-            @test_throws ErrorException TurbulentKineticEnergyEquation.TurbulentKineticEnergyIsotropicDissipationRate(model; U=0, V=0, W=0)
-        end
-
     end
 end 
