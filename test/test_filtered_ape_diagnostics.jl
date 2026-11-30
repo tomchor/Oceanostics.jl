@@ -64,10 +64,12 @@ end
 
 # A filter that is numerically the identity (σ ≪ Δx truncated at N=3, so the off-center Gaussian
 # weights underflow against the center one) makes b̄ = b bit for bit, hence z✶ˡ = z✶, so both filtered
-# diagnostics must reproduce the full-field ones exactly when measured against the same profile. This
-# checks the filtered kernels against the full-field ones with no reimplementation: `filtered_ape_ccc`
+# diagnostics must reproduce the full-field ones when measured against the same profile. This checks
+# the filtered kernels against the full-field ones with no reimplementation: `filtered_ape_ccc`
 # reduces to `local_ape_ccc`, and `filtered_ape_dissipation_rate_ccc` reproduces
-# `ape_dissipation_rate_ccc` when handed the unfiltered fluxes.
+# `ape_dissipation_rate_ccc` when handed the unfiltered fluxes. The dissipation rates come from two
+# separate kernels, which can round differently on a GPU (the compiler fuses multiply-add pairs into
+# FMAs, #344), so they are compared with `≈`.
 function test_filtered_ape_identity_filter_reproduces_full(model)
     identity_filter = ψ -> GaussianFilter(ψ; dims=(1, 2), σ=1e-4, N=3)
     lookup = shared_lookup(model)
@@ -79,7 +81,7 @@ function test_filtered_ape_identity_filter_reproduces_full(model)
 
     εₐ  = Field(AvailablePotentialEnergyDissipationRate(model, z✶))
     εₐˡ = Field(FilteredAvailablePotentialEnergyDissipationRate(model, identity_filter; method=lookup))
-    @test interior(εₐˡ) == interior(εₐ)
+    @test interior(εₐˡ) ≈ interior(εₐ)
     return nothing
 end
 

@@ -57,13 +57,15 @@ end
 
 # A filter that is numerically the identity (σ ≪ Δx truncated at N=3, so the off-center Gaussian
 # weights underflow against the center one) makes b̄ = b bit for bit, hence z✶ˡ = z✶, eₐˡ = eₐ and
-# q̄ᵢ = qᵢ, Υˡ = Υ. Both diagnostics must then vanish identically, which checks the filtered-state
-# kernels against the full-state ones with no reimplementation: `filtered_ape_dissipation_rate_ccc`
-# reproduces `ape_dissipation_rate_ccc` exactly when handed the unfiltered fluxes.
+# q̄ᵢ = qᵢ, Υˡ = Υ. Both diagnostics must then vanish, which checks the filtered-state kernels against
+# the full-state ones with no reimplementation: `filtered_ape_dissipation_rate_ccc` reproduces
+# `ape_dissipation_rate_ccc` when handed the unfiltered fluxes. The two are separate kernels, which can
+# round differently on a GPU (the compiler fuses multiply-add pairs into FMAs, #344), so εₐˢ is
+# compared with a tolerance.
 function test_subfilter_ape_identity_filter_vanishes(model)
     identity_filter = ψ -> GaussianFilter(ψ; dims=(1, 2), σ=1e-4, N=3)
     @test all(interior(Field(SubFilterAvailablePotentialEnergy(model, identity_filter))) .== 0)
-    @test all(interior(Field(SubFilterAvailablePotentialEnergyDissipationRate(model, identity_filter))) .== 0)
+    @test maximum(abs, interior(Field(SubFilterAvailablePotentialEnergyDissipationRate(model, identity_filter)))) < 1e-12
     return nothing
 end
 

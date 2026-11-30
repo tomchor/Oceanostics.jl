@@ -318,8 +318,11 @@ function KineticEnergyCrossScaleFlux(model, filter)
     # Each term pairs a component of the subfilter stress τᵢⱼ with the gradient of the filtered velocity
     # it is contracted with. The components stay at their natural staggered locations until the
     # contraction moves them to cell centers, and the sum is wrapped in a `KernelFunctionOperation`.
+    # The n-ary `+` builds one `MultiaryOperation` over the terms. `sum(terms)` would nest them in a
+    # chain of binary `+` operations, which type inference gives up on when the kernel is compiled for
+    # a GPU (#348). Both add the terms in the same order.
     terms = cross_scale_ke_flux_terms(prognostic_w_row(model), filter, grid, u, v, w, ū, v̄, w̄)
-    return KernelFunctionOperation{Center, Center, Center}(cross_scale_ke_flux_ccc, grid, -sum(terms))
+    return KernelFunctionOperation{Center, Center, Center}(cross_scale_ke_flux_ccc, grid, -(+(terms...)))
 end
 
 # Before v0.22 `dims` also selected the terms of the flux (#342). The warning keeps a call written
