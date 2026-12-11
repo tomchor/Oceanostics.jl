@@ -7,6 +7,10 @@ jobs:
   CompatHelper:
     runs-on: ubuntu-latest
     steps:
+      # The Ubuntu 26.04 image behind ubuntu-latest does not ship Julia, unlike the 24.04 image.
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: '1'
       - name: Pkg.add("CompatHelper")
         run: julia -e 'using Pkg; Pkg.add("CompatHelper")'
       - name: CompatHelper.main()
