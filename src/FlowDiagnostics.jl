@@ -8,7 +8,7 @@ export StrainRateTensor, StrainRateTensorModulus, VorticityTensor, VorticityTens
 export KineticEnergyIsotropicDissipationRate
 export StressTensor
 export subfilter_covariance
-export MixedLayerDepth, BuoyancyAnomalyCriterion, DensityAnomalyCriterion
+export MixedLayerDepth, BuoyancyAnomalyCriterion, DensityAnomalyCriterion, PotentialEnergyCriterion
 export BottomCellValue
 
 using Oceanostics: validate_location,
@@ -21,14 +21,16 @@ using Oceanostics: validate_location,
 import Oceananigans # so `Oceananigans.defaults.gravitational_acceleration` resolves in default kwargs/fields below
 using Oceananigans: NonhydrostaticModel, FPlane, BuoyancyTracer, location, Field, fields
 using Oceananigans.Fields: ZeroField
-using Oceananigans.BuoyancyFormulations: SeawaterBuoyancy, buoyancy_perturbationᶜᶜᶜ
+using Oceananigans.BuoyancyFormulations: SeawaterBuoyancy, buoyancy_perturbationᶜᶜᶜ, get_temperature_and_salinity, θ_and_sᴬ
 using Oceananigans.Operators
 using Oceananigans.AbstractOperations
 using Oceananigans.AbstractOperations: KernelFunctionOperation
 using Oceananigans.Models: buoyancy_operation
-using Oceananigans.Grids: AbstractGrid, Center, Face, NegativeZDirection, ZDirection, znode, bottommost_active_node
+using Oceananigans.Grids: AbstractGrid, Center, Face, NegativeZDirection, ZDirection, znode, bottommost_active_node, inactive_cell
 
-using SeawaterPolynomials: BoussinesqEquationOfState
+using SeawaterPolynomials: BoussinesqEquationOfState, ρ′
+
+using ..PotentialEnergyEquation: BoussinesqSeawaterBuoyancy
 
 #+++ Richardson number
 """
@@ -1045,15 +1047,19 @@ end
 """
     $(MethodSignatures(; defaults = true))
 
-Returns the mixed layer depth defined as the depth at which `criterion` is true.
+Returns the mixed layer depth: in each column, the `z` of the base of the mixed layer as `criterion`
+defines it, or `-Inf` where the criterion is never met. The criteria are
 
-Defaults to `DensityAnomalyCriterion` where the depth is that at which the density
-is some threshold (defaults to 0.125kg/m³) higher than the surface density.
+- [`BuoyancyAnomalyCriterion`](@ref), the default, with a `threshold` of `-1e-4 g`: the base is where
+  the buoyancy reaches its surface value plus `threshold`;
+- [`DensityAnomalyCriterion`](@ref): the base is where the density reaches the surface density plus
+  `threshold`;
+- [`PotentialEnergyCriterion`](@ref): the base is the depth down to which an energy `energy` would
+  mix the column.
 
-When `DensityAnomalyCriterion` is used, the arguments `buoyancy_formulation` and `C` should be
-supplied where `buoyancy_formulation` should be the buoyancy model, and `C` should be a named
-tuple of `(; T, S)`, `(; T)` or `(; S)` (the latter two if the buoyancy model
-specifies a constant salinity or temperature).
+Every criterion needs the arguments `buoyancy_formulation`, the buoyancy model, and `C`, the named
+tuple of the tracers it uses: `(; b)` for a `BuoyancyTracer`, and `(; T, S)`, `(; T)` or `(; S)`
+for a `SeawaterBuoyancy` (the latter two if it specifies a constant salinity or temperature).
 
 ```jldoctest
 julia> using Oceananigans, Oceanostics
@@ -1191,6 +1197,117 @@ validate_criterion_model(::DensityAnomalyCriterion, buoyancy_formulation, C) = n
     ρᵣ = criterion.reference_density
     g  = criterion.gravitational_acceleration
     return - ρᵣ * b / g
+end
+
+"""
+    $(TYPEDEF)
+
+Defines the mixed layer to be the layer that an energy `energy`, in J m⁻², would mix: its base is
+the depth `h` below the top of the column, `zₜ`, at which the potential energy needed to mix the
+water above it into a uniform layer reaches `energy`
+([Reichl et al., 2022](https://doi.org/10.1029/2021JC018140), Eq. 17). That energy is the
+potential-energy anomaly of the layer, `ϕ(h) = ρᵣ ∫ (b - b̄) (z - zₜ) dz` from `zₜ - h` to `zₜ`,
+with `b̄` the mean buoyancy of the layer and `ρᵣ` the `reference_density`, which converts buoyancy
+into density. Through `ϕ` the depth depends on the stratification of the whole layer above it,
+which a threshold does not see: under a uniform stratification `N²` from the surface the base is
+`(12 energy / (ρᵣ N²))^(1/3)` deep, and that of a [`BuoyancyAnomalyCriterion`](@ref)
+`-threshold / N²` deep.
+
+With a `SeawaterBuoyancy` whose equation of state is a `BoussinesqEquationOfState`, the criterion
+evaluates the density of every cell at `z = 0`: as in Reichl et al., it mixes potential density
+referenced to the surface. The model's buoyancy, which evaluates the equation of state at the depth
+of each cell, would give a uniform column a `ϕ` of its own. A `BuoyancyTracer` and a linear equation
+of state are not affected.
+
+Each cell is taken as uniform, as in MOM6's `diagnoseMLDbyEnergy`, so `ϕ` grows linearly with `h`
+through each cell and the depth follows exactly, without iteration; it always lies below the top
+cell. Water lighter than the mean of the water above it lowers `ϕ`, so an unstable column gets a
+deeper base (Reichl et al. treat such columns no differently). A column that `energy` would mix down
+to the bottom, or to an immersed bottom, gets `-Inf`.
+
+Reichl et al. use 10 J m⁻², the default, and suggest 10 to 25 J m⁻² for depths consistent with those
+of a 0.03 kg m⁻³ density threshold in summer; in winter that takes about 100 J m⁻² or more.
+
+`PotentialEnergyCriterion(; energy = 10, reference_density = 1020)` sets both values, and
+`PotentialEnergyCriterion(buoyancy_formulation; energy = 10)` takes `reference_density` from the
+`BoussinesqEquationOfState` of a `SeawaterBuoyancy`, with which `ϕ` is exactly the potential-energy
+anomaly of its potential density. When this criterion is used, the arguments `buoyancy_formulation`
+and `C` should be supplied, as for the other criteria of [`MixedLayerDepth`](@ref).
+
+```jldoctest
+using Oceanostics
+
+PotentialEnergyCriterion(energy = 25)
+
+# output
+
+PotentialEnergyCriterion{Float64}(25.0, 1020.0)
+```
+"""
+struct PotentialEnergyCriterion{FT}
+               energy :: FT
+    reference_density :: FT
+end
+
+function PotentialEnergyCriterion(; energy = 10.0, reference_density = 1020.0)
+    energy > 0 || throw(ArgumentError("PotentialEnergyCriterion needs a positive energy, not $energy."))
+    reference_density > 0 ||
+        throw(ArgumentError("PotentialEnergyCriterion needs a positive reference_density, not $reference_density."))
+
+    return PotentialEnergyCriterion(promote(float(energy), float(reference_density))...)
+end
+
+PotentialEnergyCriterion(buoyancy_formulation::BoussinesqSeawaterBuoyancy; energy = 10.0) =
+    PotentialEnergyCriterion(; energy, reference_density = buoyancy_formulation.equation_of_state.reference_density)
+
+validate_criterion_model(::PotentialEnergyCriterion, args...) =
+    throw(ArgumentError("For PotentialEnergyCriterion you must supply the arguments `buoyancy_formulation` and `C`, " *
+                        "where `C` is the named tuple of the tracers that `buoyancy_formulation` uses."))
+
+validate_criterion_model(::PotentialEnergyCriterion, buoyancy_formulation, C) = nothing
+
+# The buoyancy of a cell with its density evaluated at `z = 0`, which `PotentialEnergyCriterion`
+# mixes: `buoyancy_perturbationᶜᶜᶜ` evaluates a `BoussinesqEquationOfState` at the depth of the cell
+@inline surface_referenced_buoyancy(i, j, k, grid, buoyancy_formulation, C) =
+    buoyancy_perturbationᶜᶜᶜ(i, j, k, grid, buoyancy_formulation, C)
+
+@inline function surface_referenced_buoyancy(i, j, k, grid, buoyancy_formulation::BoussinesqSeawaterBuoyancy, C)
+    T, S  = get_temperature_and_salinity(buoyancy_formulation, C)
+    Θ, Sᴬ = θ_and_sᴬ(i, j, k, T, S)
+    eos   = buoyancy_formulation.equation_of_state
+    return - buoyancy_formulation.gravitational_acceleration * ρ′(Θ, Sᴬ, zero(eltype(grid)), eos) / eos.reference_density
+end
+
+@inline function (MLD::MixedLayerDepthKernel{<:PotentialEnergyCriterion})(i, j, k, grid, buoyancy_formulation, C)
+    FT = eltype(grid)
+    target = convert(FT, MLD.criterion.energy / MLD.criterion.reference_density) # ϕ / ρᵣ at the base, in m³ s⁻²
+    b_top  = convert(FT, surface_referenced_buoyancy(i, j, grid.Nz, grid, buoyancy_formulation, C))
+
+    # Going down the column: `D` is the thickness of the water above the cell, `B = ∫ (b - b_top) dz`
+    # over that water and `Φ = ϕ / ρᵣ` of mixing it. Only water connected to the surface counts.
+    D = B = Φ = h = zero(FT)
+    reached   = false
+    connected = true
+
+    for k in grid.Nz:-1:1
+        connected = connected & !inactive_cell(i, j, k, grid)
+        bₖ = convert(FT, surface_referenced_buoyancy(i, j, k, grid, buoyancy_formulation, C))
+        b  = ifelse(connected, bₖ - b_top, zero(FT))
+        Δz = ifelse(connected, Δzᶜᶜᶜ(i, j, k, grid), zero(FT))
+
+        # Mixing a further δ of the cell, whose buoyancy is uniform, adds (B - b D) δ / 2 to Φ
+        dΦdh = (B - b * D) / 2
+        crosses = !reached & (Φ + dΦdh * Δz >= target)
+        h = ifelse(crosses, D + (target - Φ) / dΦdh, h)
+        reached = reached | crosses
+
+        Φ += dΦdh * Δz
+        B += b * Δz
+        D += Δz
+    end
+
+    zₜ = znode(i, j, grid.Nz + 1, grid, Center(), Center(), Face())
+    return ifelse(reached, zₜ - h, convert(FT, -Inf))
 end
 #---
 
