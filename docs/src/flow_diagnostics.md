@@ -244,10 +244,25 @@ Oceanostics.FlowDiagnostics.StressTensor
 
 ## Mixed layer depth
 
+`MixedLayerDepth` returns, in each column, the ``z`` of the base of the mixed layer that a criterion
+defines. `BuoyancyAnomalyCriterion` and `DensityAnomalyCriterion` put it where the buoyancy or the
+density departs from its surface value by a threshold. `PotentialEnergyCriterion` puts it at the
+depth ``h`` down to which an energy ``E`` would mix the column
+([Reichl et al., 2022](https://doi.org/10.1029/2021JC018140)): the depth at which the
+potential-energy anomaly of the layer above it,
+
+```math
+\phi(h) = \rho_r \int_{z_t - h}^{z_t} (b - \bar{b}) (z - z_t) \, \mathrm{d}z ,
+```
+
+reaches ``E``, where ``z_t`` is the top of the column, ``\bar{b}`` the mean buoyancy of the layer and
+``\rho_r`` a reference density.
+
 ```@docs
 Oceanostics.FlowDiagnostics.MixedLayerDepth
 Oceanostics.FlowDiagnostics.BuoyancyAnomalyCriterion
 Oceanostics.FlowDiagnostics.DensityAnomalyCriterion
+Oceanostics.FlowDiagnostics.PotentialEnergyCriterion
 ```
 
 ## Bottom cell value
