@@ -222,7 +222,7 @@ eₖˡ = FilteredKineticEnergy(model, bfilter)
 # it, so a callback does, on the iteration before each output and at the output:
 
 ∂ₜb✶ = TimeDerivative(reference_buoyancy(z✶_column))
-simulation.callbacks[:∂ₜb✶] = Callback(∂ₜb✶, PrecedingIterations(TimeInterval(2τ)))
+simulation.callbacks[:∂ₜb✶] = Callback(∂ₜb✶, PrecedingIterations(TimeInterval(3τ)))
 
 eₐˡ = FilteredAvailablePotentialEnergy(model, bfilter; method=lookup)
 w̄b̄ᵣ = FilteredAvailablePotentialToKineticEnergyConversion(model, bfilter; method=lookup)
@@ -247,10 +247,10 @@ Rˡ  = FilteredAvailablePotentialEnergyReferenceTendency(model, bfilter, ∂ₜb
 
 # ## Output
 #
-# A single NetCDF writer stores, every two advective time scales, vertical slices in `x` and `z` of the
-# six fields the movie shows and the tendencies and volume integrals of the five budgets. The `indices`
-# that cut the slices leave the volume integrals whole, since those have no spatial dimension left to
-# slice. Each tendency is its own entry in `outputs`, which is how the writer recognizes a
+# A single NetCDF writer stores, every three advective time scales, vertical slices in `x` and `z` of
+# the six fields the movie shows and the tendencies and volume integrals of the five budgets. The
+# `indices` that cut the slices leave the volume integrals whole, since those have no spatial dimension
+# left to slice. Each tendency is its own entry in `outputs`, which is how the writer recognizes a
 # `TimeDerivative` and updates it on the iteration before each output as well as at the output.
 
 using NCDatasets
@@ -262,7 +262,7 @@ outputs = (; b, Q, Ri, Πₖ, Πₐ, εₐ,
 
 simulation.output_writers[:nc] = NetCDFWriter(model, outputs,
                                               filename = joinpath(@__DIR__, filename),
-                                              schedule = TimeInterval(2τ),
+                                              schedule = TimeInterval(3τ),
                                               indices = (:, 1, :),
                                               overwrite_files = true)
 
@@ -342,7 +342,7 @@ eₐˢ_resid = @. -deₐˢdt - τwbᵣ_bud + Πₐ_bud - εₐˢ_bud + Rˢ_bud
 using Test                              #hide
 rms(x) = √(sum(abs2, x) / length(x))    #hide
 ## The kinetic energy budget closes to 1.7% of its tendency, and the two potential energy budgets to   #hide
-## 5.1% and 6.7% of theirs. The last two are looser because the sorted reference state also registers  #hide
+## 5.2% and 6.6% of theirs. The last two are looser because the sorted reference state also registers  #hide
 ## what the centered scheme does to the buoyancy at the grid scale.                                    #hide
 @test rms(eₖ_resid)  < 0.04 * rms(deₖdt)    #hide
 @test rms(eₐ_resid)  < 0.10 * rms(deₐdt)    #hide
