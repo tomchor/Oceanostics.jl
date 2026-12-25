@@ -24,7 +24,7 @@ EXAMPLES_DIR = joinpath(@__DIR__, "examples")
 OUTPUT_DIR   = joinpath(@__DIR__, "src/generated")
 
 examples = [
-    "Two-dimensional turbulence"   => "two_dimensional_turbulence", # KE, tracer variance, filtered and subfilter KE budgets, spatial filtering (~12 min)
+    "Two-dimensional turbulence"   => "two_dimensional_turbulence", # KE, tracer variance, filtered and subfilter KE budgets, spatial filtering (~10 min)
     "Baroclinic adjustment"        => "baroclinic_adjustment", # PE and KE budgets on a hydrostatic model with a free surface, double front (~10 min)
     "Kelvin-Helmholtz instability" => "kelvin_helmholtz", # Filtered KE budget (~8 min)
     "Rayleigh-Taylor instability"  => "rayleigh_taylor_instability", # Subfilter KE and APE budgets (~6 min)
