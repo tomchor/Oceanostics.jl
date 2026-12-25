@@ -460,6 +460,8 @@ snapshot_filepath = simulation.output_writers[:snapshot].filepath
 c̄_snapshot   = FieldTimeSeries(snapshot_filepath, "c̄")[end]
 τ_snapshot   = FieldTimeSeries(snapshot_filepath, "τ")[end]
 Logging.disable_logging(Logging.BelowMinLevel)  #hide
+## the last record is the snapshot, as the text above assumes                             #hide
+@test NCDataset(ds -> ds["time"][end], snapshot_filepath) ≈ t_snapshot                    #hide
 
 n_snapshot = findfirst(≈(t_snapshot), times)
 
