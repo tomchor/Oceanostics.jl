@@ -86,6 +86,8 @@ available energy with it. So
 
 Neither term is sign-definite on its own; their sum is, which is the sharpest check available on either
 of them.
+The [Kelvin-Helmholtz instability](@ref kelvin_helmholtz_example) example closes this budget in a
+large-eddy simulation.
 
 ### Terms and diagnostics
 
