@@ -347,6 +347,18 @@ rms(x) = √(sum(abs2, x) / length(x))    #hide
 @test rms(eₖ_resid)  < 0.04 * rms(deₖdt)    #hide
 @test rms(eₐ_resid)  < 0.10 * rms(deₐdt)    #hide
 @test rms(e_b_resid) < 0.13 * rms(de_bdt)   #hide
+## The residuals of the two potential energy budgets are one error with opposite signs. Their sum is   #hide
+## the residual of the total potential energy budget, which closes to 1.3% of its tendency and is 0.29 #hide
+## of the smaller of the two. So `∫wbᵣ`, `∫Φ` and the sort are consistent, and what is left is a       #hide
+## transfer from the background to the available potential energy that no term describes: the          #hide
+## centered scheme changes the distribution of the buoyancy at the grid scale, which exact advection   #hide
+## leaves untouched. Over the run the background potential energy rises 4.6% less than the closure     #hide
+## accounts for.                                                                                       #hide
+eₚ_resid = eₐ_resid .+ e_b_resid                                                      #hide
+@test rms(eₚ_resid) < 0.03 * rms(deₐdt .+ de_bdt)                                     #hide
+@test rms(eₚ_resid) < 0.6 * min(rms(eₐ_resid), rms(e_b_resid))                        #hide
+@test sum(e_b_resid) > 0 > sum(eₐ_resid)                                              #hide
+@test sum(e_b_resid) < 0.1 * sum(εₐ_bud .+ Φ_bud)                                     #hide
 ## The filtered budgets close to 2.0% and 2.5% of their tendencies.                                    #hide
 @test rms(eₖˡ_resid) < 0.04 * rms(deₖˡdt)   #hide
 @test rms(eₐˡ_resid) < 0.05 * rms(deₐˡdt)   #hide
@@ -468,9 +480,12 @@ nothing #hide
 #
 # In the three panels the residual (dashed), the sum of the negative tendency and the source terms,
 # stays small. The kinetic energy budget closes to about 2% of its tendency and the two potential
-# energy budgets to between 5% and 7% of theirs. The potential energy budgets are the looser ones
-# because the sorted reference state also registers what the centered advection scheme does to the
-# buoyancy at the grid scale, which no term of these budgets accounts for.
+# energy budgets to between 5% and 7% of theirs. The residuals of those two are nearly equal and
+# opposite, so their sum, the residual of the total potential energy budget, is about 1% of its
+# tendency. What remains in each is a transfer from background to available potential energy that no
+# term of these budgets describes: the centered advection scheme changes the distribution of the
+# buoyancy at the grid scale, which exact advection leaves untouched. Over the run the background
+# potential energy rises about 5% less than `∫εₐ dV + ∫Φ dV` accounts for.
 
 # ## Budgets across the filter scale
 #
