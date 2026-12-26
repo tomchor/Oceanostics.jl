@@ -394,7 +394,7 @@ function test_kinetic_energy_tendency_matches_one_time_step(grid; model_type)
         PR_default = cpu_interior(KineticEnergyPressureRedistribution(model))
         stale = ∂ₜeₖ .- cpu_interior(KineticEnergyPressureRedistribution(model; pressure = pNHS))
         fill_halo_regions!(pNHS)
-        p = isnothing(model.pressures.pHY′) ? pNHS : sum(model.pressures)
+        p = isnothing(model.pressures.pHY′) ? pNHS : pNHS + model.pressures.pHY′
         PR_refilled = cpu_interior(KineticEnergyPressureRedistribution(model; pressure = p))
         @test maximum(abs, PR_default .- PR_refilled) < 1e-12 * maximum(abs, PR_refilled)
         ∂ₜeₖ .-= cpu_interior(KineticEnergyPressureRedistribution(model; pressure = pNHS))

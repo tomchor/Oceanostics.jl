@@ -59,7 +59,7 @@ The `TEST_GROUP` values are the `group == :…` symbols in `test/runtests.jl`.
 
 ## Gotchas
 
-- The docs build is also a test: five of the six examples carry hidden (`#hide`) `@test` checks, mostly budget residuals, so a change to a diagnostic can pass `Pkg.test()` and fail the Documentation workflow.
+- The docs build is also a test: every example carries hidden (`#hide`) `@test` checks, mostly budget residuals, so a change to a diagnostic can pass `Pkg.test()` and fail the Documentation workflow.
 - Every GitHub Actions run is CPU-only, since `test/test_utils.jl` picks `GPU()` only when CUDA finds a device; GPU coverage comes from the Buildkite pipeline alone.
 - A `TEST_GROUP` name is not its file name: `vel_diagnostics` runs `test_velocity_diagnostics.jl` and `ke_diagnostics` runs `test_kinetic_energy_equation.jl`.
 

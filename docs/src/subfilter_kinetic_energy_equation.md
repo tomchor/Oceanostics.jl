@@ -52,7 +52,8 @@ On a `HydrostaticFreeSurfaceModel` the subfilter kinetic energy is that of ``u``
 ``\varepsilon_k^s`` leave out the ``w`` row.
 
 The [Rayleigh-Taylor instability](@ref rayleigh_taylor_example) example closes this budget for a
-large-eddy simulation.
+large-eddy simulation, and the [Two-dimensional turbulence example](@ref two_d_turbulence_example)
+closes it next to the filtered budget in a flow without buoyancy, where each has two terms.
 
 ## Subfilter kinetic energy
 

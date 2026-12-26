@@ -11,7 +11,7 @@ paths:
   - "docs/src/filters.md"
   - "docs/src/filtered_*.md"
   - "docs/src/subfilter_*.md"
-  - "docs/examples/spatial_filtering.jl"
+  - "docs/examples/two_dimensional_turbulence.jl"
   - "docs/examples/kelvin_helmholtz.jl"
   - "docs/examples/rayleigh_taylor_instability.jl"
 ---
