@@ -23,6 +23,9 @@ The module includes:
   is the same in every direction, from the velocities or from their perturbations about given means.
 - **Stress tensor**: the (kinematic) stress tensor ``\tau_{ij} = u_i u_j``, the advective momentum
   flux, which gives the kinematic Reynolds stress when built from perturbation velocities.
+- **Subfilter covariance**: the second moment ``\tau(a, b) = \overline{ab} - \bar a\,\bar b`` of
+  two fields under a spatial filter, which gives the subfilter flux of a tracer or a component of
+  the subfilter stress.
 - **Mixed layer depth**: computed by scanning downward from the surface to find
   where buoyancy or density departs from the surface value by more than a
   user-specified threshold.
@@ -240,6 +243,23 @@ Reynolds stress tensor.
 
 ```@docs
 Oceanostics.FlowDiagnostics.StressTensor
+```
+
+## Subfilter covariance
+
+The part of the product of two fields that their filtered counterparts cannot represent on their
+own, for any [spatial filter](filters.md):
+
+```math
+\tau(a, b) = \overline{ab} - \bar a\,\bar b
+```
+
+With a velocity component and a tracer it is the subfilter tracer flux, which the
+[Two-dimensional turbulence example](@ref two_d_turbulence_example) plots, and with two velocity
+components it is a component of the subfilter stress.
+
+```@docs
+Oceanostics.FlowDiagnostics.subfilter_covariance
 ```
 
 ## Mixed layer depth

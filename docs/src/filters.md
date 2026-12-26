@@ -108,8 +108,10 @@ dim, or a tuple of odd integers sets one count per dim.
 
 `dims` and `boundary` work identically to `BoxFilter`.
 
-For a worked end-to-end example — filtering a turbulent flow, a filter-width sweep, and a
-subfilter tracer flux — see the [Spatial filtering example](@ref spatial_filtering_example).
+For a worked end-to-end example, see the
+[Two-dimensional turbulence example](@ref two_d_turbulence_example), which filters a turbulent flow
+at three widths, computes a subfilter tracer flux, and closes the budgets of the filtered and
+subfilter kinetic energy.
 
 ### Variably spaced (stretched) grids
 

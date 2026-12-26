@@ -99,7 +99,7 @@ arch = has_cuda_gpu() ? GPU() : CPU()
         @test interior(Field(subfilter_covariance(c, b, filt; loc, filtered_a=c̄))) ≈
               interior(Field(subfilter_covariance(c, b, filt; loc)))
 
-        # subfilter tracer flux special case reproduces the hand-rolled construction (cf. spatial_filtering.jl)
+        # subfilter tracer flux special case reproduces the hand-rolled construction
         uᶜ = Field(@at loc u); ū = Field(filt(uᶜ)); c̄ = Field(filt(c)); ūc̄ = Field(filt(Field(uᶜ * c)))
         τx_hand = Field(ūc̄ - ū * c̄)
         @test all(interior(Field(subfilter_covariance(u, c, filt; loc))) .≈ interior(τx_hand))
