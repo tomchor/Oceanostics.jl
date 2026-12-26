@@ -69,7 +69,7 @@ export Q, QVelocityGradientTensorInvariant
 export KineticEnergyIsotropicDissipationRate
 export StressTensor
 export subfilter_covariance
-export MixedLayerDepth, BuoyancyAnomalyCriterion, DensityAnomalyCriterion
+export MixedLayerDepth, BuoyancyAnomalyCriterion, DensityAnomalyCriterion, PotentialEnergyCriterion
 export BottomCellValue
 #---
 
