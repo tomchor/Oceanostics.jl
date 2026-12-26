@@ -12,6 +12,7 @@ paths:
   - "docs/src/*potential_energy_equation.md"
   - "docs/src/validation/reference_state.md"
   - "docs/examples/baroclinic_adjustment.jl"
+  - "docs/examples/kelvin_helmholtz.jl"
   - "docs/examples/lock_release.jl"
 ---
 # Potential, background and available potential energy
@@ -36,6 +37,7 @@ Profile arrays live on the field's architecture: set one element with a one-elem
 Read b✶(z) through `reference_buoyancy_at_height(z✶)`, which reuses the sort behind `z✶`, so b✶(z) stays the derivative of the `Ψ` that eₐ integrates rather than a second reconstruction.
 A diagnostic that is a map on the model grid (Υ, bᵣ, wbᵣ, εₐ) rejects `VerticalSort` through `validate_reference_height_grid` and defaults to `HeavisideIntegral`.
 `AvailablePotentialToKineticEnergyConversion` (wbᵣ) forms its product on the same face as `PotentialToKineticEnergyConversion` (wb), which is what makes wb = wbᵣ + wb✶ hold cell by cell; keep a new conversion on that discretization.
+In an LES with a centered scheme the APE and BPE budgets close only as far as the closure keeps the buoyancy free of grid-scale ripples, which the sorted reference state counts as available energy: `kelvin_helmholtz.jl` closes them to 5% and 7% with `SmagorinskyLilly(C=0.2, Cb=0, Pr=1/3)` and to 20% and 50% with the default coefficients, on a finer grid as well (#354).
 
 ## Filtered and subfilter APE
 The filtered and subfilter APE diagnostics cover horizontal filters only (#318), so their docs and tests describe that case alone, with no text on how a filter with vertical extent would be supported; the formulas are those of arXiv:2605.15879 §2.5.
