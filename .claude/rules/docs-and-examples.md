@@ -12,6 +12,7 @@ Budget tendencies come from `TimeDerivative`; list each one directly in the writ
 The first record of a budget writer is zero, since the derivative has no earlier state to difference against, so post-processing starts at record 2 (`nb = 2:length(ds["time"])`).
 The derivative is a backward difference centered at `t - Δt/2` while the source terms sit at `t`, so a budget closes only to `O(Δt)`; look there first when a residual tolerance starts to look marginal.
 `make.jl` reuses a generated page that is newer than its `.jl`, so delete `docs/src/generated` or touch the example to force a rebuild.
+In an example with reference-state diagnostics the outputs cost more than the time stepping, since a `ProfileLookup` of 10⁵ cells takes as long as about seven time steps and every filtered APE term does its own, so set the run time through the number of outputs before the grid (#354).
 
 ## Building locally
 `docs/build_single_page.jl` rebuilds one page from a REPL; an example page is staged from `docs/src/generated`, so regenerate it with Literate first, as the script's header explains.
