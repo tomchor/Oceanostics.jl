@@ -276,7 +276,8 @@ potential-energy anomaly of the layer above it,
 ```
 
 reaches ``E``, where ``z_t`` is the top of the column, ``\bar{b}`` the mean buoyancy of the layer and
-``\rho_r`` a reference density.
+``\rho_r`` a reference density. The baroclinic adjustment example
+[compares the three](@ref mixed_layer_depth_criteria).
 
 ```@docs
 Oceanostics.FlowDiagnostics.MixedLayerDepth
