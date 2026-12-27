@@ -226,7 +226,7 @@ bₛ = Average(view(b, :, :, grid.Nz), dims=3)
 mixed_layer_depth(criterion) = MixedLayerDepth(grid, model.buoyancy.formulation, (; b); criterion)
 
 h_b = mixed_layer_depth(BuoyancyAnomalyCriterion())
-h_ρ = mixed_layer_depth(DensityAnomalyCriterion())
+h_ρ = mixed_layer_depth(DensityAnomalyCriterion(threshold = 0.102))
 h_ϕ = mixed_layer_depth(PotentialEnergyCriterion(energy = 1500))
 
 # ## Output
@@ -378,8 +378,9 @@ nothing #hide
 # - [`BuoyancyAnomalyCriterion`](@ref Oceanostics.FlowDiagnostics.BuoyancyAnomalyCriterion): where the
 #   buoyancy is ``10^{-4} g`` lower than at the surface.
 # - [`DensityAnomalyCriterion`](@ref Oceanostics.FlowDiagnostics.DensityAnomalyCriterion): where the
-#   density is 0.125 kg m⁻³ higher than at the surface. With a buoyancy tracer this is the first
-#   criterion with a threshold of ``1.2 \times 10^{-4} g``.
+#   density is 0.102 kg m⁻³ higher than at the surface. This is the first criterion in other units,
+#   since the density anomaly is ``-\rho_r b / g`` with ``\rho_r`` = 1020 kg m⁻³. The default threshold
+#   is 0.125 kg m⁻³.
 # - [`PotentialEnergyCriterion`](@ref Oceanostics.FlowDiagnostics.PotentialEnergyCriterion): how deep a
 #   given energy would mix the water. The 1500 J m⁻² we chose reach the same depth as the first
 #   criterion in the initial stratification, about 120 m; the default, 10 J m⁻², would not mix even the
@@ -387,15 +388,15 @@ nothing #hide
 
 ds = NCDataset(simulation.output_writers[:output].filepath)
 depths = ("buoyancy, 10⁻⁴ g"      => ds["h_b"][:, :, :],
-          "density, 0.125 kg m⁻³" => ds["h_ρ"][:, :, :],
+          "density, 0.102 kg m⁻³" => ds["h_ρ"][:, :, :],
           "energy, 1500 J m⁻²"    => ds["h_ϕ"][:, :, :])
 close(ds)
 
 using Statistics: cor, std                                                            #hide
 z_b, z_ρ, z_ϕ = last.(depths)                                                         #hide
 @test all(z -> all(isfinite, z), (z_b, z_ρ, z_ϕ))                                     #hide
-## The larger of two thresholds on the same buoyancy never gives the shallower base   #hide
-@test all(z_ρ .≤ z_b)                                                                 #hide
+## The buoyancy and density thresholds are the same one in different units            #hide
+@test maximum(abs, z_ρ .- z_b) < 1e-3                                                 #hide
 ## The energy starts at the depth of the buoyancy threshold (measured 0.1 m apart) and ends with the #hide
 ## same pattern (correlation 1.00) at half the contrast (ratio of standard deviations 0.51)          #hide
 @test abs(mean(z_ϕ[:, :, 1]) - mean(z_b[:, :, 1])) < 2                                #hide
@@ -415,7 +416,8 @@ for (column, (name, z)) in enumerate(depths)
     hm = heatmap!(ax, x_caa .* km, y_aca .* km, @lift(z[:, :, $n]); colormap = Reverse(:deep), colorrange = (-220, -50))
     column == 3 && Colorbar(fig[2, 4], hm; label = "z [m]")
     vlines!(ax, x_caa[i₀] * km, color = :black, linestyle = :dot)
-    lines!(ax_line, y_aca .* km, @lift(z[i₀, :, $n]); label = name, linewidth = 3)
+    linestyle = column == 2 ? :dash : :solid    # the density line lies on top of the buoyancy line
+    lines!(ax_line, y_aca .* km, @lift(z[i₀, :, $n]); label = name, linewidth = 3, linestyle)
 end
 
 axislegend(ax_line; position = :rt, orientation = :horizontal, labelsize = 16)
@@ -431,9 +433,10 @@ nothing #hide
 
 # ![](baroclinic_adjustment_mixed_layer.mp4)
 #
-# The three agree on where the mixed layer is shallow, in the eddies and filaments where the slumping
-# fronts restratify the upper ocean, and where it is deep, in the quiet water where vertical diffusion
-# erodes the stratification below the surface. They differ in how much. In a uniform stratification, a
-# threshold is reached at a depth proportional to ``N^{-2}``, while a given energy mixes down to a depth
-# proportional to ``N^{-2/3}``, so the energy criterion responds less to the same change: here its
-# depths span about half the range of the other two.
+# The buoyancy and density criteria find the same base everywhere. The energy criterion agrees with them
+# on where the mixed layer is shallow, in the eddies and filaments where the slumping fronts restratify
+# the upper ocean, and where it is deep, in the quiet water where vertical diffusion erodes the
+# stratification below the surface. It differs in how much. In a uniform stratification, a threshold is
+# reached at a depth proportional to ``N^{-2}``, while a given energy mixes down to a depth proportional
+# to ``N^{-2/3}``, so the energy criterion responds less to the same change: here its depths span about
+# half the range of the other two.
