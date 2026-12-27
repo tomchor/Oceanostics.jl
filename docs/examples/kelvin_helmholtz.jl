@@ -49,7 +49,7 @@ grid = RectilinearGrid(size=(64, 32, 48), x=(-Lx/2, Lx/2), y=(-Ly/2, Ly/2), z=(-
 #
 # At these scales the Reynolds number is of order 10⁵, far beyond what the grid resolves, so we model
 # the unresolved turbulence with the Smagorinsky-Lilly closure. We give it a turbulent Prandtl number
-# of 1/3, a common choice in LES, which makes it diffuse buoyancy three times as fast as momentum, and
+# of 1/3, which makes it diffuse buoyancy three times as fast as momentum, and
 # we turn off its stability correction (`Cb = 0`), which would otherwise reduce the eddy diffusivity
 # where the stratification is stable:
 
@@ -57,10 +57,8 @@ closure = SmagorinskyLilly(C=0.2, Cb=0, Pr=1/3)
 
 # The advection scheme is centered, which adds no dissipation of its own, so every sink in the budgets
 # below is one that the closure applies and that Oceanostics computes. The price of a centered scheme
-# is that it leaves grid-scale ripples wherever a gradient sharpens faster than the closure diffuses
-# it, as happens at the interfaces that the billow stretches. The potential energy budgets are
-# sensitive to those ripples, since the sorted reference state they are measured against counts every
-# one of them. The two choices above keep the buoyancy smooth enough on this grid.
+# is that it creates grid-scale ripples to which the potential energy budgets are
+# sensitive. The two choices above keep the buoyancy smooth enough on this grid.
 
 model = NonhydrostaticModel(grid; timestepper = :RungeKutta3,
                             advection = Centered(order=4),
@@ -72,10 +70,7 @@ model = NonhydrostaticModel(grid; timestepper = :RungeKutta3,
 # We use hyperbolic tangent profiles with the same length scale `h` for the shear flow and for the
 # stratification, which puts the minimum of the gradient Richardson number `N² / (∂u/∂z)²`, equal to
 # `Ri₀`, at the center of the layer. To start the instability we perturb the vertical velocity with
-# the most unstable mode `sin(k_max x - π)`, confined to the shear layer by a Gaussian envelope,
-# and add noise to it, which seeds the three-dimensional motions that later break the billow. The
-# phase `π` places the billow at the center of the domain. We seed the random number generator so
-# the run is reproducible:
+# the most unstable mode `sin(k_max x - π)` and add noise to it.
 
 shear_flow(x, y, z) = U * tanh(z / h)
 stratification(x, y, z) = B₀ * tanh(z / h)
@@ -104,17 +99,14 @@ progress = ProgressMessengers.TimedMessenger()
 simulation.callbacks[:progress] = Callback(progress, IterationInterval(200))
 
 # We can also define some useful diagnostics of the flow, starting with the `GradientRichardsonNumber`
+# and `QVelocityGradientTensorInvariant`:
 
 Ri = GradientRichardsonNumber(model)
-
-# We also set-up the `QVelocityGradientTensorInvariant`, which is usually used for visualizing
-# vortices in the flow:
-
-Q = QVelocityGradientTensorInvariant(model)
+Q  = QVelocityGradientTensorInvariant(model)
 
 # Q is one of the velocity gradient tensor invariants and it measures the amount of vorticity versus
-# the strain in the flow and, when it's positive, indicates a vortex. This method of vortex
-# visualization is called the [Q-criterion](https://tinyurl.com/mwv6fskc).
+# the strain in the flow and it's used to visualize vortices. This method is
+# usually called the [Q-criterion](https://tinyurl.com/mwv6fskc).
 
 # ### Kinetic, available potential and background potential energy budgets
 #
