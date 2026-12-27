@@ -72,13 +72,14 @@ model = NonhydrostaticModel(grid; timestepper = :RungeKutta3,
 # We use hyperbolic tangent profiles with the same length scale `h` for the shear flow and for the
 # stratification, which puts the minimum of the gradient Richardson number `N² / (∂u/∂z)²`, equal to
 # `Ri₀`, at the center of the layer. To start the instability we perturb the vertical velocity with
-# the most unstable mode `sin(k_max x)`, confined to the shear layer by a Gaussian envelope, and add
-# noise to it, which seeds the three-dimensional motions that later break the billow. We seed the
-# random number generator so the run is reproducible:
+# the most unstable mode `sin(k_max x - π)`, confined to the shear layer by a Gaussian envelope,
+# and add noise to it, which seeds the three-dimensional motions that later break the billow. The
+# phase `π` places the billow at the center of the domain. We seed the random number generator so
+# the run is reproducible:
 
 shear_flow(x, y, z) = U * tanh(z / h)
 stratification(x, y, z) = B₀ * tanh(z / h)
-perturbation(x, y, z) = 0.05U * exp(-(z / h)^2) * (sin(k_max * x) + 0.2 * randn())
+perturbation(x, y, z) = 0.05U * exp(-(z / h)^2) * (sin(k_max * x - π) + 0.2 * randn())
 
 using Random
 Random.seed!(43)
