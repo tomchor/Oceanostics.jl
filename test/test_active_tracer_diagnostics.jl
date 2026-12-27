@@ -192,7 +192,7 @@ function test_mixed_layer_depth(grid, buoyancy; zₘₓₗ = 0.5, δb = -1e-4 * 
     end 
 
     @allowscalar @test isinf(mld_b[1, 1])
-    density_is_defined && (@allowscalar @test isinf(mld_ρ[1, 1]) | (mld_ρ[1, 1] < znode(1, 1, 1, grid, Center(), Center(), Face()))) # for TEOS10 we don't get -Inf just a really deep depth
+    density_is_defined && (@allowscalar @test isinf(mld_ρ[1, 1]))
 
     if buoyancy isa BuoyancyTracer
         set!(C.b, (x, y, z) -> z * ∂z_b)
@@ -243,16 +243,37 @@ function column_buoyancy(buoyancy::SeawaterBuoyancy, C)
 end
 
 # Tracers that stratify the column with about `N²` (exactly with a `BuoyancyTracer`), from a
-# temperature `T₀` at z = 0
-function set_stratification!(C, buoyancy; N², T₀ = 10)
+# temperature `T₀` at z = 0: the buoyancy is `N² * profile(z)`, which is linear by default
+function set_stratification!(C, buoyancy; N², T₀ = 10, profile = identity)
     if buoyancy isa BuoyancyTracer
-        set!(C.b, (x, y, z) -> N² * z)
+        set!(C.b, (x, y, z) -> N² * profile(z))
     else
         ∂z_T = N² / (buoyancy.gravitational_acceleration * 2e-4)
-        set!(C.T, (x, y, z) -> T₀ + ∂z_T * z)
+        set!(C.T, (x, y, z) -> T₀ + ∂z_T * profile(z))
         set!(C.S, 35)
     end
     return nothing
+end
+
+# Three uniform cells over a stratified layer. The buoyancy and density thresholds are the same test in
+# different units, so they must find the same base. The linear profile of `test_mixed_layer_depth`
+# cannot tell whether they do: a scan that stops at the wrong cell still extrapolates to the right depth (#351).
+function test_thresholds_below_a_mixed_layer(grid, buoyancy; N² = 1e-3)
+    C = buoyancy isa BuoyancyTracer ? (; b = CenterField(grid)) : (; T = CenterField(grid), S = CenterField(grid))
+
+    # With the kink at a cell center, interpolating between the centers below it is exact
+    zᶜ = Array(znodes(grid, Center()))
+    z_kink = zᶜ[end-2]
+    z_base = (zᶜ[end-3] + zᶜ[end-4]) / 2
+    set_stratification!(C, buoyancy; N², profile = z -> min(z - z_kink, 0))
+    fill_halo_regions!(C)
+
+    δb = N² * (z_base - z_kink)
+    ρᵣ, g = 1020.0, Oceananigans.defaults.gravitational_acceleration
+    base(criterion) = cpu_interior(MixedLayerDepth(grid, buoyancy, C; criterion))[1, 1, 1]
+
+    @test base(DensityAnomalyCriterion(ρᵣ, g, -ρᵣ * δb / g)) ≈ base(BuoyancyAnomalyCriterion(δb))
+    buoyancy isa BuoyancyTracer && @test base(BuoyancyAnomalyCriterion(δb)) ≈ z_base
 end
 
 function test_potential_energy_mixed_layer_depth(grid, buoyancy; N² = 1e-3)
@@ -344,6 +365,7 @@ end
                 @info "            Testing mixed layer depth diagnostic"
                 if !isnothing(buoyancy)
                     test_mixed_layer_depth(grid, buoyancy)
+                    test_thresholds_below_a_mixed_layer(grid, buoyancy)
                     test_potential_energy_mixed_layer_depth(grid, buoyancy)
                 else
                     @test_throws ErrorException test_mixed_layer_depth(grid, buoyancy)

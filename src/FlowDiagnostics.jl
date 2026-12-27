@@ -1095,8 +1095,9 @@ end
 """
     $(TYPEDEF)
 
-An abstract mixed layer depth criterion where the mixed layer is defined to be
-`anomaly` + `threshold` greater than the surface value of `anomaly`.
+An abstract mixed layer depth criterion where the base of the mixed layer is the depth at which
+`anomaly` reaches its surface value plus `threshold`. The sign of `threshold` is the direction in
+which `anomaly` changes with depth: negative for buoyancy, positive for density.
 
 `AbstractAnomalyCriterion` types should provide a method for the function `anomaly` in the form
 `anomaly(criterion, i, j, k, grid, args...)`, and should have a property `threshold`.
@@ -1109,7 +1110,7 @@ abstract type AbstractAnomalyCriterion end
     ref = (anomaly(criterion, i, j, grid.Nz, grid, args...) + anomaly(criterion, i, j, grid.Nz+1, grid, args...)) * convert(eltype(grid), 0.5)
     val = anomaly(criterion, i, j, k, grid,args...)
 
-    return val < ref + δ
+    return ifelse(δ < 0, val < ref + δ, val > ref + δ)
 end
 
 @inline function interpolate_from_nearest_cell(criterion::AbstractAnomalyCriterion, i, j, k, grid, args...)
