@@ -4,7 +4,7 @@ using Oceananigans: fill_halo_regions!
 using Oceananigans.AbstractOperations: AbstractOperation
 using Oceananigans.Grids: znode
 using Oceananigans.Models: buoyancy_operation
-using SeawaterPolynomials: BoussinesqEquationOfState
+using SeawaterPolynomials: BoussinesqEquationOfState, ρ′
 using SeawaterPolynomials.SecondOrderSeawaterPolynomials: LinearRoquetSeawaterPolynomial
 
 using Oceanostics
@@ -192,7 +192,7 @@ function test_mixed_layer_depth(grid, buoyancy; zₘₓₗ = 0.5, δb = -1e-4 * 
     end 
 
     @allowscalar @test isinf(mld_b[1, 1])
-    density_is_defined && (@allowscalar @test isinf(mld_ρ[1, 1]) | (mld_ρ[1, 1] < znode(1, 1, 1, grid, Center(), Center(), Face()))) # for TEOS10 we don't get -Inf just a really deep depth
+    density_is_defined && (@allowscalar @test isinf(mld_ρ[1, 1]))
 
     if buoyancy isa BuoyancyTracer
         set!(C.b, (x, y, z) -> z * ∂z_b)
@@ -205,6 +205,141 @@ function test_mixed_layer_depth(grid, buoyancy; zₘₓₗ = 0.5, δb = -1e-4 * 
 
     @allowscalar @test isapprox(mld_b[1, 1], -zₘₓₗ + znode(1, 1, grid.Nz+1, grid, Center(), Center(), Face()), atol=0.02) # high tollerance from the approximation in ∂z_T
     density_is_defined && (@allowscalar @test isapprox(mld_ρ[1, 1], -zₘₓₗ + znode(1, 1, grid.Nz+1, grid, Center(), Center(), Face()), atol=0.02)) # high tollerance from the approximation in ∂z_T
+end
+
+# ϕ / ρᵣ of mixing the top `d` of a column, from its definition: ∫ (b - b̄) (z - zₜ) dz over the
+# layer, integrated exactly through cells of uniform buoyancy `b` between the faces `zᶠ`, both from
+# the bottom up
+function potential_energy_anomaly(b, zᶠ, d)
+    zₜ = zᶠ[end]
+    ∫b = ∫bz = zero(d)
+    for k in length(b):-1:1
+        z⁻, z⁺ = max(zᶠ[k], zₜ - d), zᶠ[k+1]
+        z⁻ < z⁺ || break
+        ∫b  += b[k] * (z⁺ - z⁻)
+        ∫bz += b[k] * ((z⁺ - zₜ)^2 - (z⁻ - zₜ)^2) / 2
+    end
+    return ∫bz + ∫b * d / 2 # ∫ b (z - zₜ) dz - b̄ ∫ (z - zₜ) dz, with b̄ = ∫b / d
+end
+
+# The depth below the top at which `potential_energy_anomaly` reaches `target`, by bisection
+function depth_from_definition(b, zᶠ, target)
+    lo, hi = zero(target), zᶠ[end] - zᶠ[1]
+    for _ in 1:200
+        mid = (lo + hi) / 2
+        potential_energy_anomaly(b, zᶠ, mid) < target ? (lo = mid) : (hi = mid)
+    end
+    return (lo + hi) / 2
+end
+
+# The buoyancy of each cell of the first column with its density evaluated at z = 0, on the CPU
+column_buoyancy(::BuoyancyTracer, C) = cpu_interior(C.b)[1, 1, :]
+
+function column_buoyancy(buoyancy::SeawaterBuoyancy, C)
+    T, S = cpu_interior(C.T)[1, 1, :], cpu_interior(C.S)[1, 1, :]
+    eos, g = buoyancy.equation_of_state, buoyancy.gravitational_acceleration
+    eos isa BoussinesqEquationOfState && return - g .* ρ′.(T, S, 0.0, Ref(eos)) ./ eos.reference_density
+    return g .* (eos.thermal_expansion .* T .- eos.haline_contraction .* S)
+end
+
+# Tracers that stratify the column with about `N²` (exactly with a `BuoyancyTracer`), from a
+# temperature `T₀` at z = 0: the buoyancy is `N² * profile(z)`, which is linear by default
+function set_stratification!(C, buoyancy; N², T₀ = 10, profile = identity)
+    if buoyancy isa BuoyancyTracer
+        set!(C.b, (x, y, z) -> N² * profile(z))
+    else
+        ∂z_T = N² / (buoyancy.gravitational_acceleration * 2e-4)
+        set!(C.T, (x, y, z) -> T₀ + ∂z_T * profile(z))
+        set!(C.S, 35)
+    end
+    return nothing
+end
+
+# Three uniform cells over a stratified layer. The buoyancy and density thresholds are the same test in
+# different units, so they must find the same base. The linear profile of `test_mixed_layer_depth`
+# cannot tell whether they do: a scan that stops at the wrong cell still extrapolates to the right depth (#351).
+function test_thresholds_below_a_mixed_layer(grid, buoyancy; N² = 1e-3)
+    C = buoyancy isa BuoyancyTracer ? (; b = CenterField(grid)) : (; T = CenterField(grid), S = CenterField(grid))
+
+    # With the kink at a cell center, interpolating between the centers below it is exact
+    zᶜ = Array(znodes(grid, Center()))
+    z_kink = zᶜ[end-2]
+    z_base = (zᶜ[end-3] + zᶜ[end-4]) / 2
+    set_stratification!(C, buoyancy; N², profile = z -> min(z - z_kink, 0))
+    fill_halo_regions!(C)
+
+    δb = N² * (z_base - z_kink)
+    ρᵣ, g = 1020.0, Oceananigans.defaults.gravitational_acceleration
+    base(criterion) = cpu_interior(MixedLayerDepth(grid, buoyancy, C; criterion))[1, 1, 1]
+
+    @test base(DensityAnomalyCriterion(ρᵣ, g, -ρᵣ * δb / g)) ≈ base(BuoyancyAnomalyCriterion(δb))
+    buoyancy isa BuoyancyTracer && @test base(BuoyancyAnomalyCriterion(δb)) ≈ z_base
+end
+
+function test_potential_energy_mixed_layer_depth(grid, buoyancy; N² = 1e-3)
+    new_tracers(grid) = buoyancy isa BuoyancyTracer ? (; b = CenterField(grid)) : (; T = CenterField(grid), S = CenterField(grid))
+    C = new_tracers(grid)
+
+    # Missing criterion arguments and parameters that aren't positive throw at construction
+    @test_throws ArgumentError MixedLayerDepth(grid; criterion = PotentialEnergyCriterion())
+    @test_throws ArgumentError PotentialEnergyCriterion(energy = 0)
+    @test_throws ArgumentError PotentialEnergyCriterion(reference_density = -1)
+
+    # A `BoussinesqEquationOfState` gives the criterion its reference density
+    if buoyancy isa SeawaterBuoyancy && buoyancy.equation_of_state isa BoussinesqEquationOfState
+        @test PotentialEnergyCriterion(buoyancy).reference_density == buoyancy.equation_of_state.reference_density
+        ρᵣ = buoyancy.equation_of_state.reference_density
+    else
+        ρᵣ = PotentialEnergyCriterion().reference_density
+    end
+
+    # The z of the base of the mixed layer that `energy` defines, in the first column
+    function base(C, energy; grid = grid)
+        h = MixedLayerDepth(grid, buoyancy, C; criterion = PotentialEnergyCriterion(; energy, reference_density = ρᵣ))
+        return cpu_interior(h)[1, 1, 1]
+    end
+
+    zᶠ = Array(znodes(grid, Face()))
+    zₜ = zᶠ[end]
+
+    # The base lies where ϕ, from its definition, reaches the energy. A uniform buoyancy doesn't
+    # change ϕ, and removing the top cell's from `b` spares the definition the rounding error of
+    # large values.
+    set_stratification!(C, buoyancy; N²)
+    b = column_buoyancy(buoyancy, C)
+    b = b .- b[end]
+    ϕ_column = ρᵣ * potential_energy_anomaly(b, zᶠ, zₜ - zᶠ[1])
+
+    for fraction in (0.01, 0.3, 0.9)
+        energy = fraction * ϕ_column
+        @test isapprox(zₜ - base(C, energy), depth_from_definition(b, zᶠ, energy / ρᵣ), rtol = 1e-10)
+    end
+
+    # An energy that would mix the whole column finds no base
+    @test base(C, 2ϕ_column) == -Inf
+
+    # Over an immersed bottom 2 cells above the bottom of the grid, only the water above it mixes:
+    # an energy between the ϕ of that water and of the whole column finds a base on the grid but
+    # none above the bottom. `set!` fills the immersed cells too, so a kernel that mixed them would
+    # find the same base on both.
+    z_bottom = zᶠ[3]
+    immersed_grid = ImmersedBoundaryGrid(grid, GridFittedBottom((x, y) -> z_bottom))
+    C_immersed = new_tracers(immersed_grid)
+    set_stratification!(C_immersed, buoyancy; N²)
+    ϕ_water = ρᵣ * potential_energy_anomaly(b[3:end], zᶠ[3:end], zₜ - z_bottom)
+
+    @test isapprox(zₜ - base(C_immersed, ϕ_water / 2; grid = immersed_grid),
+                   depth_from_definition(b[3:end], zᶠ[3:end], ϕ_water / 2ρᵣ), rtol = 1e-10)
+
+    energy = (ϕ_water + ϕ_column) / 2
+    @test isfinite(base(C, energy))
+    @test base(C_immersed, energy; grid = immersed_grid) == -Inf
+
+    # A uniform column has no ϕ to reach. With TEOS-10, the density of cold water evaluated at the
+    # depth of each cell, as the model's buoyancy does, would give this column a ϕ of about
+    # 4.5e-5 J m⁻² over its 1 m.
+    set_stratification!(C, buoyancy; N² = 0, T₀ = 2)
+    @test base(C, 1e-6) == -Inf
 end
 #---
 
@@ -230,6 +365,8 @@ end
                 @info "            Testing mixed layer depth diagnostic"
                 if !isnothing(buoyancy)
                     test_mixed_layer_depth(grid, buoyancy)
+                    test_thresholds_below_a_mixed_layer(grid, buoyancy)
+                    test_potential_energy_mixed_layer_depth(grid, buoyancy)
                 else
                     @test_throws ErrorException test_mixed_layer_depth(grid, buoyancy)
                 end

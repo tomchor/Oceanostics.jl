@@ -297,6 +297,10 @@ end
         # must remain allocation-free and type-stable too.
         τij_c = StressTensor(model; collocate_diagonals=true)
         test_kfo_invariants("StressTensor.τ₁₁ (collocated)", τij_c.τ₁₁)
+
+        # The potential-energy criterion integrates the whole column in one loop
+        h = MixedLayerDepth(model.grid, BuoyancyTracer(), (; b = model.tracers.b); criterion = PotentialEnergyCriterion())
+        test_kfo_invariants("MixedLayerDepth (PotentialEnergyCriterion)", h)
     end
     #---
 
